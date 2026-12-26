@@ -1,0 +1,90 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import type { UserRole } from '../types'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresAuth?: boolean
+    guestOnly?: boolean
+    roles?: UserRole[]
+    title?: string
+  }
+}
+
+const router = createRouter({
+  history: createWebHistory(),
+  scrollBehavior: () => ({ top: 0 }),
+  routes: [
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { guestOnly: true, title: '登录' },
+    },
+    {
+      path: '/',
+      component: () => import('../layouts/AppShell.vue'),
+      meta: { requiresAuth: true },
+      children: [
+        {
+          path: '',
+          redirect: '/activities',
+        },
+        {
+          path: 'activities',
+          name: 'activities',
+          component: () => import('../views/ActivityHallView.vue'),
+          meta: { requiresAuth: true, title: '活动大厅' },
+        },
+        {
+          path: 'activities/:id',
+          name: 'activity-detail',
+          component: () => import('../views/ActivityDetailView.vue'),
+          meta: { requiresAuth: true, title: '活动详情' },
+        },
+        {
+          path: 'admin/activities',
+          name: 'admin-activities',
+          component: () => import('../views/AdminActivitiesView.vue'),
+          meta: { requiresAuth: true, roles: ['ADMIN'], title: '活动管理' },
+        },
+      ],
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue'),
+      meta: { title: '页面不存在' },
+    },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  if (!auth.initialized) {
+    await auth.bootstrap()
+  }
+
+  if (to.meta.guestOnly && auth.isAuthenticated) {
+    return auth.isAdmin ? '/admin/activities' : '/activities'
+  }
+
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    return {
+      path: '/login',
+      query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined,
+    }
+  }
+
+  if (to.meta.roles && auth.user && !to.meta.roles.includes(auth.user.role)) {
+    return '/activities'
+  }
+
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · 校园活动` : '校园活动'
+})
+
+export default router

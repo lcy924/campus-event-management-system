@@ -1,4 +1,8 @@
-target/
+# Build outputs and dependencies
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup
@@ -7,11 +11,43 @@ release.properties
 dependency-reduced-pom.xml
 buildNumber.properties
 .mvn/timing.properties
-# https://maven.apache.org/tools/wrapper/#Usage_with_or_without_Binary_JAR
 .mvn/wrapper/maven-wrapper.jar
 
-# Eclipse m2e generated files
-# Eclipse Core
+# Local runtime, database data, and large archives
+.runtime/
+.tools/
+mysql-data/
+*.ibd
+ibdata1
+ib_logfile*
+*.zip
+*.7z
+*.rar
+
+# Environment and local secret configuration
+.env
+.env.*
+!.env.example
+backend/src/main/resources/application-local.yml
+backend/src/main/resources/application-*.local.yml
+
+# IDE and operating-system files
+.idea/
+.vscode/
+.settings/
 .project
-# JDT-specific (Eclipse Java Development Tools)
 .classpath
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs, temporary files, and local process metadata
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*~
+*.pid
