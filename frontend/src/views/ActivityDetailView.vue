@@ -1,22 +1,30 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowLeft,
   Ban,
   Building2,
+  CalendarCheck2,
   CalendarDays,
   Clock3,
   FileText,
   Hash,
   MapPin,
+  RefreshCw,
   Users,
 } from 'lucide-vue-next'
 import CategoryArtwork from '../components/CategoryArtwork.vue'
 import { getActivityDetail, getAdminActivityDetail } from '../api/activities'
 import { getApiErrorMessage } from '../api/http'
+import {
+  cancelActivityRegistration,
+  getMyRegistrationSummary,
+  registerActivity,
+} from '../api/registrations'
 import { useAuthStore } from '../stores/auth'
-import type { Activity } from '../types'
+import type { Activity, RegistrationSummary } from '../types'
 import {
   formatDay,
   formatDeadline,
@@ -24,33 +32,156 @@ import {
   getCategoryTheme,
   statusMeta,
 } from '../utils/activity'
+import {
+  canCancelSummary,
+  canRegisterSummary,
+  registrationStatusMeta,
+} from '../utils/registration'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 const activity = ref<Activity | null>(null)
+const summary = ref<RegistrationSummary | null>(null)
 const loading = ref(true)
+const summaryLoading = ref(false)
+const actionLoading = ref<'register' | 'cancel' | null>(null)
 const errorMessage = ref('')
+const summaryError = ref('')
 
 const theme = computed(() => getCategoryTheme(activity.value?.category || ''))
 const date = computed(() => (activity.value ? formatDay(activity.value.startTime) : null))
 const status = computed(() => (activity.value ? statusMeta[activity.value.status] : null))
+const isStudent = computed(() => auth.user?.role === 'STUDENT')
+const registrationStatus = computed(() =>
+  summary.value?.myStatus ? registrationStatusMeta[summary.value.myStatus] : null,
+)
+const canRegister = computed(() => {
+  if (!activity.value) return false
+  return canRegisterSummary(
+    summary.value,
+    activity.value.registrationDeadline,
+    activity.value.startTime,
+    activity.value.status,
+  )
+})
+const canCancel = computed(() => {
+  if (!activity.value) return false
+  return canCancelSummary(summary.value, activity.value.startTime, activity.value.status)
+})
+const quotaPercent = computed(() => {
+  if (!summary.value || summary.value.capacity <= 0) return 0
+  return Math.min(100, Math.round((summary.value.registeredCount / summary.value.capacity) * 100))
+})
+const registrationHeadline = computed(() => {
+  if (summaryError.value) return '报名信息暂时不可用'
+  if (!summary.value) return '正在读取报名信息'
+  if (summary.value.myStatus === 'REGISTERED') return '已正式报名'
+  if (summary.value.myStatus === 'WAITLISTED') return '正在候补'
+  if (summary.value.myStatus === 'CANCELLED') return '报名已取消'
+  return summary.value.remainingCapacity > 0 ? '当前可报名' : '名额已满，可加入候补'
+})
+const registrationNote = computed(() => {
+  if (!activity.value || !summary.value) return ''
+  if (summary.value.myStatus === 'REGISTERED') {
+    return summary.value.registeredAt
+      ? `报名时间 ${summary.value.registeredAt.slice(5, 16)}`
+      : '已占用一个正式名额'
+  }
+  if (summary.value.myStatus === 'WAITLISTED') {
+    return summary.value.queueAt
+      ? `候补时间 ${summary.value.queueAt.slice(5, 16)}，有名额时按顺序递补`
+      : '有名额时将按候补顺序自动递补'
+  }
+  if (summary.value.myStatus === 'CANCELLED') {
+    return canRegister.value ? '当前仍可重新报名' : '当前已不能重新报名该活动'
+  }
+  return summary.value.remainingCapacity > 0
+    ? `剩余 ${summary.value.remainingCapacity} 个正式名额`
+    : '正式名额已满，报名后将进入候补队列'
+})
 
 async function loadDetail() {
   const id = String(route.params.id || '')
   loading.value = true
   errorMessage.value = ''
+  summary.value = null
+  summaryError.value = ''
   try {
     activity.value = auth.isAdmin ? await getAdminActivityDetail(id) : await getActivityDetail(id)
     if (activity.value) {
       document.title = `${activity.value.title} · 校园活动`
+      if (isStudent.value) {
+        await loadSummary()
+      }
     }
   } catch (error) {
     activity.value = null
     errorMessage.value = getApiErrorMessage(error, '活动不存在或暂时无法查看')
   } finally {
     loading.value = false
+  }
+}
+
+async function loadSummary() {
+  if (!activity.value) return
+  summaryLoading.value = true
+  summaryError.value = ''
+  try {
+    summary.value = await getMyRegistrationSummary(activity.value.id)
+  } catch (error) {
+    summary.value = null
+    summaryError.value = getApiErrorMessage(error, '报名信息加载失败')
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+async function submitRegistration() {
+  if (!activity.value || actionLoading.value || !canRegister.value) return
+  actionLoading.value = 'register'
+  try {
+    const result = await registerActivity(activity.value.id)
+    summary.value = result
+    ElMessage.success(
+      result.myStatus === 'WAITLISTED' ? '名额已满，已进入候补队列' : '报名成功',
+    )
+  } catch (error) {
+    ElMessage.error(getApiErrorMessage(error, '报名失败，请稍后重试'))
+  } finally {
+    actionLoading.value = null
+  }
+}
+
+async function cancelRegistration() {
+  if (!activity.value || !summary.value || actionLoading.value || !canCancel.value) return
+  const isFormal = summary.value.myStatus === 'REGISTERED'
+  try {
+    await ElMessageBox.confirm(
+      isFormal
+        ? '取消正式报名后，系统将按候补顺序自动递补一位候补用户。'
+        : '退出候补后，如再次报名将重新排到候补队尾。',
+      isFormal ? '确认取消报名' : '确认退出候补',
+      {
+        type: 'warning',
+        confirmButtonText: isFormal ? '确认取消' : '确认退出',
+        cancelButtonText: '暂不操作',
+        distinguishCancelAndClose: true,
+      },
+    )
+  } catch {
+    return
+  }
+
+  actionLoading.value = 'cancel'
+  try {
+    summary.value = await cancelActivityRegistration(activity.value.id)
+    ElMessage.success(isFormal ? '已取消报名' : '已退出候补队列')
+  } catch (error) {
+    ElMessage.error(getApiErrorMessage(error, '取消报名失败，请稍后重试'))
+  } finally {
+    actionLoading.value = null
   }
 }
 
@@ -133,6 +264,80 @@ watch(() => route.params.id, loadDetail, { immediate: true })
         <FileText :size="18" />
         <span>该活动当前为草稿，仅管理员可见。</span>
       </div>
+
+      <section v-if="isStudent" v-loading="summaryLoading" class="registration-panel surface-panel">
+        <div class="registration-main">
+          <span
+            class="registration-icon"
+            :class="registrationStatus ? registrationStatus.tone : 'available'"
+          >
+            <CalendarCheck2 v-if="summary?.myStatus === 'REGISTERED'" :size="24" />
+            <Clock3 v-else-if="summary?.myStatus === 'WAITLISTED'" :size="24" />
+            <Ban v-else-if="summary?.myStatus === 'CANCELLED'" :size="24" />
+            <Users v-else :size="24" />
+          </span>
+          <div class="registration-copy">
+            <span class="registration-kicker">我的报名</span>
+            <h2>{{ registrationHeadline }}</h2>
+            <p v-if="!summaryError">{{ registrationNote || '正在读取当前名额与报名状态' }}</p>
+            <p v-else class="registration-error">{{ summaryError }}</p>
+          </div>
+        </div>
+
+        <div v-if="summary" class="quota-panel" aria-label="活动名额统计">
+          <div class="quota-heading">
+            <span>正式名额</span>
+            <strong>{{ summary.registeredCount }}<em>/{{ summary.capacity }}</em></strong>
+          </div>
+          <div class="quota-track">
+            <i :style="{ width: `${quotaPercent}%` }"></i>
+          </div>
+          <div class="quota-meta">
+            <span>剩余 {{ summary.remainingCapacity }} 个</span>
+            <span>候补 {{ summary.waitlistedCount }} 人</span>
+          </div>
+        </div>
+
+        <div class="registration-actions">
+          <el-button
+            v-if="summaryError"
+            :icon="RefreshCw"
+            :loading="summaryLoading"
+            @click="loadSummary"
+          >
+            重新加载
+          </el-button>
+          <template v-else>
+            <el-button
+              v-if="summary?.myStatus === 'REGISTERED' || summary?.myStatus === 'WAITLISTED'"
+              type="danger"
+              plain
+              :loading="actionLoading === 'cancel'"
+              :disabled="!canCancel || actionLoading !== null"
+              @click="cancelRegistration"
+            >
+              {{ summary.myStatus === 'REGISTERED' ? '取消报名' : '退出候补' }}
+            </el-button>
+            <el-button
+              v-else
+              type="primary"
+              :loading="actionLoading === 'register'"
+              :disabled="!canRegister || actionLoading !== null || summaryLoading"
+              @click="submitRegistration"
+            >
+              {{
+                summary?.remainingCapacity === 0
+                  ? summary?.myStatus === 'CANCELLED'
+                    ? '重新加入候补'
+                    : '加入候补'
+                  : summary?.myStatus === 'CANCELLED'
+                    ? '重新报名'
+                    : '立即报名'
+              }}
+            </el-button>
+          </template>
+        </div>
+      </section>
 
       <div class="detail-layout">
         <article class="description-panel surface-panel">
@@ -359,6 +564,134 @@ watch(() => route.params.id, loadDetail, { immediate: true })
   color: #8a5c16;
 }
 
+.registration-panel {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.75fr) auto;
+  gap: 26px;
+  margin-top: 18px;
+  padding: 20px 24px;
+}
+
+.registration-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+}
+
+.registration-icon {
+  display: grid;
+  width: 50px;
+  height: 50px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.registration-icon.waitlisted {
+  background: #fbf0d8;
+  color: #966318;
+}
+
+.registration-icon.cancelled {
+  background: #f8e5e2;
+  color: #a54235;
+}
+
+.registration-copy {
+  min-width: 0;
+}
+
+.registration-kicker {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 720;
+}
+
+.registration-copy h2 {
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 740;
+}
+
+.registration-copy p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.registration-copy .registration-error {
+  color: var(--danger);
+}
+
+.quota-panel {
+  min-width: 0;
+}
+
+.quota-heading,
+.quota-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quota-heading span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.quota-heading strong {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 760;
+}
+
+.quota-heading em {
+  color: var(--muted);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 620;
+}
+
+.quota-track {
+  overflow: hidden;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: #e8ede9;
+}
+
+.quota-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transition: width 0.25s ease;
+}
+
+.quota-meta {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.registration-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.registration-actions :deep(.el-button) {
+  min-width: 116px;
+}
+
 .detail-layout {
   display: grid;
   align-items: start;
@@ -503,6 +836,14 @@ watch(() => route.params.id, loadDetail, { immediate: true })
     padding: 22px 20px 44px;
   }
 
+  .registration-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 0.75fr);
+  }
+
+  .registration-actions {
+    grid-column: 1 / -1;
+  }
+
   .detail-layout {
     grid-template-columns: 1fr;
   }
@@ -541,6 +882,25 @@ watch(() => route.params.id, loadDetail, { immediate: true })
 
   .hero-date {
     display: none;
+  }
+
+  .hero-artwork :deep(.art-icon) {
+    display: none;
+  }
+
+  .hero-artwork :deep(.art-bar) {
+    display: none;
+  }
+
+  .registration-panel {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 18px;
+  }
+
+  .registration-actions,
+  .registration-actions :deep(.el-button) {
+    width: 100%;
   }
 
   .description-panel,

@@ -80,3 +80,56 @@ export interface AdminActivityQuery {
   keyword?: string
   status?: ActivityStatus | ''
 }
+
+export type RegistrationStatus = 'REGISTERED' | 'WAITLISTED' | 'CANCELLED'
+
+export interface RegistrationSummary {
+  activityId: number
+  registrationId?: number
+  myStatus?: RegistrationStatus
+  capacity: number
+  registeredCount: number
+  waitlistedCount: number
+  remainingCapacity: number
+  queueAt?: string
+  registeredAt?: string
+  cancelledAt?: string
+  updatedAt?: string
+}
+
+export interface MyRegistration {
+  id: number
+  status: RegistrationStatus
+  queueAt?: string
+  registeredAt?: string
+  cancelledAt?: string
+  createdAt: string
+  updatedAt: string
+  activity: Activity
+}
+
+export interface AdminRegistration {
+  id: number
+  activityId: number
+  userId: number
+  username: string
+  realName: string
+  status: RegistrationStatus
+  queueAt?: string
+  registeredAt?: string
+  cancelledAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MyRegistrationQuery {
+  page: number
+  size: number
+  status?: RegistrationStatus | ''
+}
+
+export interface AdminRegistrationQuery {
+  page: number
+  size: number
+  status?: RegistrationStatus | ''
+}

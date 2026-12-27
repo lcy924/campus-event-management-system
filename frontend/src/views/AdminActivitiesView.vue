@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  UsersRound,
 } from 'lucide-vue-next'
 import ActivityFormDrawer from '../components/ActivityFormDrawer.vue'
 import { cancelActivity, getAdminActivities, publishActivity } from '../api/activities'
@@ -142,6 +143,13 @@ async function handleSaved() {
 
 function viewDetail(activity: Activity) {
   router.push({ name: 'activity-detail', params: { id: activity.id } })
+}
+
+function viewRegistrations(activity: Activity) {
+  router.push({
+    name: 'admin-activity-registrations',
+    params: { id: activity.id },
+  })
 }
 
 async function confirmPublish(activity: Activity) {
@@ -354,7 +362,7 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="188" fixed="right" align="right">
+        <el-table-column label="操作" width="222" fixed="right" align="right">
           <template #default="{ row }: { row: Activity }">
             <div class="row-actions">
               <el-tooltip content="查看详情" placement="top">
@@ -364,6 +372,15 @@ onMounted(() => {
                   :icon="Eye"
                   :aria-label="`查看${row.title}`"
                   @click="viewDetail(row)"
+                />
+              </el-tooltip>
+              <el-tooltip content="查看报名名单" placement="top">
+                <el-button
+                  circle
+                  text
+                  :icon="UsersRound"
+                  :aria-label="`查看${row.title}的报名名单`"
+                  @click="viewRegistrations(row)"
                 />
               </el-tooltip>
               <el-tooltip v-if="row.status === 'DRAFT'" content="编辑草稿" placement="top">

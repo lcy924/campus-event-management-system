@@ -175,6 +175,16 @@ p {
   color: #a54235;
 }
 
+.status-pill.registered {
+  background: #e3f1ea;
+  color: #146b4a;
+}
+
+.status-pill.waitlisted {
+  background: #fbf0d8;
+  color: #966318;
+}
+
 .el-button {
   font-weight: 650;
   letter-spacing: 0;

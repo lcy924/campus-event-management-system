@@ -43,10 +43,22 @@ const router = createRouter({
           meta: { requiresAuth: true, title: '活动详情' },
         },
         {
+          path: 'my-activities',
+          name: 'my-activities',
+          component: () => import('../views/MyActivitiesView.vue'),
+          meta: { requiresAuth: true, roles: ['STUDENT'], title: '我的活动' },
+        },
+        {
           path: 'admin/activities',
           name: 'admin-activities',
           component: () => import('../views/AdminActivitiesView.vue'),
           meta: { requiresAuth: true, roles: ['ADMIN'], title: '活动管理' },
+        },
+        {
+          path: 'admin/activities/:id/registrations',
+          name: 'admin-activity-registrations',
+          component: () => import('../views/AdminActivityRegistrationsView.vue'),
+          meta: { requiresAuth: true, roles: ['ADMIN'], title: '报名名单' },
         },
       ],
     },

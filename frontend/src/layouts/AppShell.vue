@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { CalendarDays, ListChecks, LogOut, Menu, X } from 'lucide-vue-next'
+import { CalendarCheck2, CalendarDays, ListChecks, LogOut, Menu, X } from 'lucide-vue-next'
 import BrandMark from '../components/BrandMark.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -60,6 +60,10 @@ function handleLogout() {
         <router-link to="/activities" class="nav-link">
           <CalendarDays :size="19" />
           <span>活动大厅</span>
+        </router-link>
+        <router-link v-if="!auth.isAdmin" to="/my-activities" class="nav-link">
+          <CalendarCheck2 :size="19" />
+          <span>我的活动</span>
         </router-link>
         <router-link v-if="auth.isAdmin" to="/admin/activities" class="nav-link">
           <ListChecks :size="19" />

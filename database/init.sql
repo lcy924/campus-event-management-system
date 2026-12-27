@@ -47,6 +47,26 @@ CREATE TABLE IF NOT EXISTS activity (
     FOREIGN KEY (created_by) REFERENCES app_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS registration (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  activity_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  queue_at DATETIME(6) NULL,
+  registered_at DATETIME NULL,
+  cancelled_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_registration_activity_user (activity_id, user_id),
+  KEY idx_registration_waitlist (activity_id, status, queue_at, id),
+  KEY idx_registration_user (user_id, status, updated_at, id),
+  CONSTRAINT fk_registration_activity
+    FOREIGN KEY (activity_id) REFERENCES activity (id),
+  CONSTRAINT fk_registration_user
+    FOREIGN KEY (user_id) REFERENCES app_user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS operation_log (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,

@@ -1,8 +1,8 @@
 # 校园活动报名与签到管理系统
 
-第 1 天可运行版本：完成前后端初始化、MySQL 连接、登录与 JWT 鉴权、学生/管理员角色、活动创建与编辑、发布与取消、分页列表、活动详情和前后端联调。
+第 2 天可运行版本：在 Day 1 稳定功能上增加学生报名、满员候补、取消自动递补、“我的活动”和管理员报名/候补名单。
 
-> 当前范围严格限定在第 1 天。报名、候补、签到和数据分析均未实现。
+> 当前范围包含 Day 1 与 Day 2。签到和数据分析尚未实现。
 
 ## 技术栈
 
@@ -66,7 +66,9 @@ Copy-Item .env.example .env
 
 数据库只保存 BCrypt 哈希。这两个固定演示账号仅用于本地课程演示，不属于真实用户凭据；正式部署前应替换或移除。登录页的“演示账号”按钮仅用于本地课程演示。
 
-## 第 1 天功能
+## 已完成功能
+
+### Day 1
 
 - 用户登录、JWT 签发与校验、`/api/auth/me`。
 - 后端基于角色限制管理接口，学生携带有效 JWT 访问管理接口也会返回 `403`。
@@ -77,6 +79,17 @@ Copy-Item .env.example .env
 - 管理端列表：支持状态、关键词筛选、分页和全流程操作。
 - 管理操作写入 `operation_log` 表。
 - 统一响应格式、全局异常处理和参数校验。
+
+### Day 2
+
+- 学生报名活动，容量未满进入 `REGISTERED`，满员进入 `WAITLISTED`。
+- 报名、取消和自动递补以活动记录的 `SELECT ... FOR UPDATE` 为统一串行入口，并在单个事务中完成。
+- 候补顺序为 `queue_at ASC, id ASC`；候补时间使用数据库 `NOW(6)` 与当前队尾 `+1 微秒` 的较大值，保证严格递增。
+- 学生取消正式报名后自动递补第一位候补；取消候补不触发递补。
+- 取消后重新报名复用原 `registration` 记录；满员时重新进入候补队尾。
+- 学生“我的活动”支持分页及 `REGISTERED`、`WAITLISTED`、`CANCELLED` 状态筛选。
+- 管理员可按状态分页查看正式报名、候补和已取消名单，并展示学生、状态与相关时间。
+- 管理员取消活动时，在同一事务中取消该活动全部有效报名和候补记录。
 
 ## 接口概览
 
@@ -106,6 +119,11 @@ Copy-Item .env.example .env
 | `PUT` | `/api/admin/activities/{id}` | 管理员 | 编辑草稿 |
 | `POST` | `/api/admin/activities/{id}/publish` | 管理员 | 发布草稿 |
 | `POST` | `/api/admin/activities/{id}/cancel` | 管理员 | 取消草稿或已发布活动 |
+| `POST` | `/api/activities/{id}/registrations` | 学生 | 报名或进入候补 |
+| `GET` | `/api/activities/{id}/registrations/me` | 学生 | 当前用户报名状态与名额汇总 |
+| `DELETE` | `/api/activities/{id}/registrations/me` | 学生 | 取消报名或退出候补 |
+| `GET` | `/api/registrations/me` | 学生 | 我的活动分页列表；支持 `page`、`size`、`status` |
+| `GET` | `/api/admin/activities/{id}/registrations` | 管理员 | 报名名单分页；支持 `page`、`size`、`status` |
 
 ## 数据库
 
@@ -115,9 +133,12 @@ Copy-Item .env.example .env
 | --- | --- |
 | `app_user` | 用户、BCrypt 密码哈希、角色、启用状态 |
 | `activity` | 活动基础信息、容量、时间、状态和发布/取消时间 |
+| `registration` | 报名记录、状态、候补时间、报名/取消时间 |
 | `operation_log` | 管理端活动操作审计 |
 
 活动日期字段使用 `DATETIME`，接口格式固定为 `yyyy-MM-dd HH:mm:ss`。时间先后关系、容量范围、状态迁移和角色权限均由后端校验；MySQL 5.7 不执行 `CHECK` 约束，因此数据库脚本不依赖 `CHECK` 保证业务规则。
+
+`registration` 使用 `(activity_id, user_id)` 唯一索引保证同一活动同一用户只有一条记录，使用 `(activity_id, status, queue_at, id)` 支持候补排序，并对 `activity_id`、`user_id` 建立外键。`queue_at` 使用 `DATETIME(6)` 保存微秒级严格候补顺序。
 
 ## 配置
 
@@ -149,16 +170,20 @@ mvn test
 # 真实数据库接口联调（需先启动数据库与后端）
 cd ..
 .\scripts\smoke-test.ps1
+.\scripts\registration-api-test.ps1
 
 # 前端类型检查与生产构建
 cd frontend
 npm run build
 
-# 浏览器端到端与视觉回归（需先启动前后端和数据库）
+# Day 1 浏览器端到端与视觉回归（需先启动前后端和数据库）
 npm run test:e2e
+
+# Day 2 报名、候补与管理员名单浏览器验证
+npm run test:registration-e2e
 ```
 
-接口脚本和浏览器脚本会在数据库中创建并取消一条带时间戳的测试活动；验证结果、环境偏差与遗留事项以 [PROJECT_LOG.md](PROJECT_LOG.md) 为准。
+`registration-api-test.ps1` 会连接真实 MySQL，创建临时学生账号，并使用 10 个独立 HTTP 客户端并发争抢最后一个名额；测试结束后清理自身创建的数据。验证结果、环境偏差与遗留事项以 [PROJECT_LOG.md](PROJECT_LOG.md) 为准。
 
 ## 素材说明
 

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "test:e2e": "node scripts/e2e-visual.mjs",
+    "test:registration-e2e": "node scripts/e2e-registration.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

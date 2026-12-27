@@ -27,10 +27,16 @@ public class ActivityService {
 
     private final ActivityMapper activityMapper;
     private final OperationLogService operationLogService;
+    private final RegistrationService registrationService;
 
-    public ActivityService(ActivityMapper activityMapper, OperationLogService operationLogService) {
+    public ActivityService(
+            ActivityMapper activityMapper,
+            OperationLogService operationLogService,
+            RegistrationService registrationService
+    ) {
         this.activityMapper = activityMapper;
         this.operationLogService = operationLogService;
+        this.registrationService = registrationService;
     }
 
     @Transactional(readOnly = true)
@@ -172,7 +178,10 @@ public class ActivityService {
 
     @Transactional
     public ActivityResponse cancel(Long id, UserPrincipal operator) {
-        Activity existing = requireActivity(id);
+        Activity existing = id == null || id <= 0 ? null : activityMapper.selectByIdForUpdate(id);
+        if (existing == null) {
+            throw BusinessException.notFound("活动不存在");
+        }
         if (STATUS_CANCELLED.equals(existing.getStatus())) {
             throw BusinessException.conflict("活动已取消，无需重复操作");
         }
@@ -189,12 +198,16 @@ public class ActivityService {
         if (activityMapper.update(null, update) == 0) {
             throw BusinessException.conflict("活动状态已变化，请刷新后重试");
         }
+        int cancelledRegistrations = registrationService.cancelOnActivityCancellation(id, now);
 
         operationLogService.record(
                 operator,
                 "ACTIVITY_CANCEL",
                 id,
                 "取消活动《" + existing.getTitle() + "》"
+                        + (cancelledRegistrations > 0
+                        ? "，同时取消 " + cancelledRegistrations + " 条报名或候补记录"
+                        : "")
         );
         return ActivityResponse.from(requireActivity(id));
     }
