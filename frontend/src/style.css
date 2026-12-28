@@ -185,6 +185,11 @@ p {
   color: #966318;
 }
 
+.status-pill.checked-in {
+  background: #dff1e7;
+  color: #12613f;
+}
+
 .el-button {
   font-weight: 650;
   letter-spacing: 0;

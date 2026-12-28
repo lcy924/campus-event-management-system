@@ -7,6 +7,7 @@ import {
   Eye,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Search,
@@ -148,6 +149,13 @@ function viewDetail(activity: Activity) {
 function viewRegistrations(activity: Activity) {
   router.push({
     name: 'admin-activity-registrations',
+    params: { id: activity.id },
+  })
+}
+
+function viewCheckin(activity: Activity) {
+  router.push({
+    name: 'admin-activity-checkin',
     params: { id: activity.id },
   })
 }
@@ -362,7 +370,7 @@ onMounted(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="222" fixed="right" align="right">
+        <el-table-column label="操作" width="258" fixed="right" align="right">
           <template #default="{ row }: { row: Activity }">
             <div class="row-actions">
               <el-tooltip content="查看详情" placement="top">
@@ -381,6 +389,15 @@ onMounted(() => {
                   :icon="UsersRound"
                   :aria-label="`查看${row.title}的报名名单`"
                   @click="viewRegistrations(row)"
+                />
+              </el-tooltip>
+              <el-tooltip content="管理二维码签到" placement="top">
+                <el-button
+                  circle
+                  text
+                  :icon="QrCode"
+                  :aria-label="`管理${row.title}的二维码签到`"
+                  @click="viewCheckin(row)"
                 />
               </el-tooltip>
               <el-tooltip v-if="row.status === 'DRAFT'" content="编辑草稿" placement="top">

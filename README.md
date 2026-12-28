@@ -1,8 +1,8 @@
 # 校园活动报名与签到管理系统
 
-第 2 天可运行版本：在 Day 1 稳定功能上增加学生报名、满员候补、取消自动递补、“我的活动”和管理员报名/候补名单。
+第 3 天可运行版本：在 Day 1、Day 2 稳定功能上增加 ZXing 二维码签到、有效期、管理员签到控制、签到名单与签到率。
 
-> 当前范围包含 Day 1 与 Day 2。签到和数据分析尚未实现。
+> 当前范围包含 Day 1 至 Day 3。数据分析尚未实现。
 
 ## 技术栈
 
@@ -91,6 +91,17 @@ Copy-Item .env.example .env
 - 管理员可按状态分页查看正式报名、候补和已取消名单，并展示学生、状态与相关时间。
 - 管理员取消活动时，在同一事务中取消该活动全部有效报名和候补记录。
 
+### Day 3
+
+- 管理员可在活动进行期间开启、关闭或重新生成签到二维码；重新生成会使旧二维码立即失效。
+- 后端使用 `SecureRandom` 生成 256 位随机凭证，并使用 ZXing 生成 PNG 二维码。
+- 二维码只携带随机凭证，不包含可伪造的业务参数；数据库只保存 SHA-256 摘要。
+- 学生扫码后必须先登录，后端只从 JWT 获取学生身份，并只接受 `REGISTERED` 用户。
+- `WAITLISTED`、`CANCELLED`、未报名用户、过期或已关闭二维码均会被后端拒绝。
+- 签到在同一数据库事务中以活动行锁串行，使用状态条件更新防止重复签到，并记录 `checked_in_at`。
+- 管理员可查看实时签到率、正式应到人数、尚未签到人数和已签到名单；签到率按 `CHECKED_IN / (REGISTERED + CHECKED_IN)` 计算。
+- 签到状态为终态，学生不可在签到后取消报名；活动取消时关闭当前签到场次并保留已经签到的历史记录。
+
 ## 接口概览
 
 统一响应：
@@ -119,11 +130,15 @@ Copy-Item .env.example .env
 | `PUT` | `/api/admin/activities/{id}` | 管理员 | 编辑草稿 |
 | `POST` | `/api/admin/activities/{id}/publish` | 管理员 | 发布草稿 |
 | `POST` | `/api/admin/activities/{id}/cancel` | 管理员 | 取消草稿或已发布活动 |
+| `GET` | `/api/admin/activities/{id}/check-in` | 管理员 | 查看签到状态、有效期、应到人数、已签到人数与签到率 |
+| `POST` | `/api/admin/activities/{id}/check-in/open` | 管理员 | 开启签到或重新生成二维码，旧二维码立即失效 |
+| `POST` | `/api/admin/activities/{id}/check-in/close` | 管理员 | 关闭当前签到 |
 | `POST` | `/api/activities/{id}/registrations` | 学生 | 报名或进入候补 |
 | `GET` | `/api/activities/{id}/registrations/me` | 学生 | 当前用户报名状态与名额汇总 |
 | `DELETE` | `/api/activities/{id}/registrations/me` | 学生 | 取消报名或退出候补 |
 | `GET` | `/api/registrations/me` | 学生 | 我的活动分页列表；支持 `page`、`size`、`status` |
 | `GET` | `/api/admin/activities/{id}/registrations` | 管理员 | 报名名单分页；支持 `page`、`size`、`status` |
+| `POST` | `/api/check-ins` | 学生 | 提交二维码随机凭证，完成本人活动签到 |
 
 ## 数据库
 
@@ -134,11 +149,14 @@ Copy-Item .env.example .env
 | `app_user` | 用户、BCrypt 密码哈希、角色、启用状态 |
 | `activity` | 活动基础信息、容量、时间、状态和发布/取消时间 |
 | `registration` | 报名记录、状态、候补时间、报名/取消时间 |
+| `checkin_session` | 签到随机凭证摘要、有效期、关闭时间和管理员信息 |
 | `operation_log` | 管理端活动操作审计 |
 
 活动日期字段使用 `DATETIME`，接口格式固定为 `yyyy-MM-dd HH:mm:ss`。时间先后关系、容量范围、状态迁移和角色权限均由后端校验；MySQL 5.7 不执行 `CHECK` 约束，因此数据库脚本不依赖 `CHECK` 保证业务规则。
 
 `registration` 使用 `(activity_id, user_id)` 唯一索引保证同一活动同一用户只有一条记录，使用 `(activity_id, status, queue_at, id)` 支持候补排序，并对 `activity_id`、`user_id` 建立外键。`queue_at` 使用 `DATETIME(6)` 保存微秒级严格候补顺序。
+
+Day 3 为 `registration` 增加 `checked_in_at` 和 `CHECKED_IN` 状态，并新增 `checkin_session`。二维码携带 32 字节 `SecureRandom` 随机凭证，数据库中的 `token_hash` 只保存 SHA-256 摘要；二维码图片和明文凭证不落库，因此管理员刷新页面后必须重新生成二维码。`database/day3-checkin.sql` 是可重复执行的 MySQL 5.7 兼容迁移，`scripts/db.ps1` 在初始化后自动执行。
 
 ## 配置
 
@@ -152,6 +170,8 @@ Copy-Item .env.example .env
 | `DB_PASSWORD` | 必填，应用数据库密码，只保存在 `.env` |
 | `APP_JWT_SECRET` | 必填，至少 32 字节的 JWT 签名密钥，只保存在 `.env` |
 | `APP_JWT_EXPIRATION_MINUTES` | JWT 有效分钟数，默认 `480` |
+| `APP_CHECKIN_VALIDITY_MINUTES` | 签到二维码有效分钟数，默认 `10`，且不会超过活动结束时间 |
+| `APP_FRONTEND_URL` | 写入二维码的前端公开地址，默认 `http://127.0.0.1:5173` |
 | `SERVER_PORT` | 后端端口，默认 `8080` |
 | `DB_URL` | JDBC 地址，默认指向 `127.0.0.1:3307/campus_events` |
 | `APP_CORS_ALLOWED_ORIGINS` | 前端跨域来源，默认 `http://localhost:5173,http://127.0.0.1:5173` |
@@ -171,6 +191,7 @@ mvn test
 cd ..
 .\scripts\smoke-test.ps1
 .\scripts\registration-api-test.ps1
+.\scripts\checkin-api-test.ps1
 
 # 前端类型检查与生产构建
 cd frontend
@@ -181,6 +202,9 @@ npm run test:e2e
 
 # Day 2 报名、候补与管理员名单浏览器验证
 npm run test:registration-e2e
+
+# Day 3 二维码生成、扫码登录衔接、签到和管理员统计浏览器验证
+npm run test:checkin-e2e
 ```
 
 `registration-api-test.ps1` 会连接真实 MySQL，创建临时学生账号，并使用 10 个独立 HTTP 客户端并发争抢最后一个名额；测试结束后清理自身创建的数据。验证结果、环境偏差与遗留事项以 [PROJECT_LOG.md](PROJECT_LOG.md) 为准。

@@ -28,15 +28,18 @@ public class ActivityService {
     private final ActivityMapper activityMapper;
     private final OperationLogService operationLogService;
     private final RegistrationService registrationService;
+    private final CheckinService checkinService;
 
     public ActivityService(
             ActivityMapper activityMapper,
             OperationLogService operationLogService,
-            RegistrationService registrationService
+            RegistrationService registrationService,
+            CheckinService checkinService
     ) {
         this.activityMapper = activityMapper;
         this.operationLogService = operationLogService;
         this.registrationService = registrationService;
+        this.checkinService = checkinService;
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +201,7 @@ public class ActivityService {
         if (activityMapper.update(null, update) == 0) {
             throw BusinessException.conflict("活动状态已变化，请刷新后重试");
         }
+        checkinService.closeOnActivityCancellation(id, now);
         int cancelledRegistrations = registrationService.cancelOnActivityCancellation(id, now);
 
         operationLogService.record(

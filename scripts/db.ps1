@@ -22,6 +22,7 @@ $dataDir = Join-Path $runtimeDir 'mysql-data'
 $logFile = Join-Path $runtimeDir 'mysql-error.log'
 $pidFile = Join-Path $runtimeDir 'mysql.pid'
 $initScript = Join-Path $projectRoot 'database\init.sql'
+$day3MigrationScript = Join-Path $projectRoot 'database\day3-checkin.sql'
 
 if (-not (Test-Path -LiteralPath $mysqld)) {
     throw "MySQL 5.7 was not found at $mysqld"
@@ -60,6 +61,11 @@ function Invoke-InitSql {
         & $mysql "--host=127.0.0.1" "--port=$port" '--user=root' '--protocol=TCP' '--default-character-set=utf8mb4'
     if ($LASTEXITCODE -ne 0) {
         throw 'Database initialization script failed.'
+    }
+    Get-Content -LiteralPath $day3MigrationScript -Raw -Encoding UTF8 |
+        & $mysql "--host=127.0.0.1" "--port=$port" '--user=root' '--protocol=TCP' '--default-character-set=utf8mb4'
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Day 3 check-in migration failed.'
     }
     Set-AppDatabaseAccount
 }

@@ -199,12 +199,109 @@
 - 后端健康检查：<http://127.0.0.1:8080/api/health>
 - 项目数据库：`127.0.0.1:3307/campus_events`
 
+## 第 3 天（2026-12-28）
+
+### 今日目标
+
+- 实现管理员开启、关闭和重新生成活动签到二维码。
+- 使用 `SecureRandom` 生成不可预测凭证，使用 ZXing 在服务端生成二维码。
+- 强制二维码有效期、学生登录、正式报名状态和活动签到时段校验。
+- 使用数据库事务、活动行锁和条件更新防止重复签到。
+- 提供管理员签到率、应到人数、未签到人数与已签到名单页面。
+- 保持 Day 1、Day 2 活动管理、报名和候补业务不变。
+
+### 已确认业务规则
+
+- 签到时间窗口为 `[活动开始时间, 活动结束时间)`。
+- 二维码默认有效 10 分钟，且到期时间不超过活动结束时间。
+- 报名状态新增 `CHECKED_IN`，只能从 `REGISTERED` 流转；`WAITLISTED`、`CANCELLED` 和未报名用户不能签到。
+- `CHECKED_IN` 为终态，学生签到后不能自行取消报名。
+- 管理员重新生成二维码会使旧二维码立即失效。
+- 活动取消时在同一事务中关闭有效签到场次；已经完成的 `CHECKED_IN` 历史记录保留。
+- 签到率按 `CHECKED_IN / (REGISTERED + CHECKED_IN)` 计算，正式应到人数不会因签到而减少。
+
+### 数据库变更
+
+- `registration` 增加 `checked_in_at DATETIME NULL` 和索引 `idx_registration_checkin(activity_id, status, checked_in_at, id)`。
+- 新增 `checkin_session` 表，字段为 `id`、`activity_id`、`token_hash`、`created_by`、`created_at`、`expires_at`、`closed_at`。
+- `token_hash` 使用 `BINARY(32)` 并建立唯一索引，只保存凭证的 SHA-256 摘要；数据库不保存明文凭证、二维码文本或二维码图片。
+- 增加活动、创建管理员外键；不依赖 MySQL 5.7 不执行的 `CHECK` 约束。
+- 新增可重复执行的 `database/day3-checkin.sql`，通过 `information_schema` 判断列和索引是否存在；`scripts/db.ps1` 在执行 `init.sql` 后自动执行迁移。
+- 在真实 MySQL 5.7.37 上重复执行迁移并核对 `SHOW CREATE TABLE`，确认 `BINARY(32)`、唯一索引、签到索引和两个外键均已创建。
+
+### 后端实现
+
+- 新增 `CheckinSession`、`CheckinSessionMapper`、签到 DTO、`CheckinController` 和 `AdminActivityCheckinController`。
+- 新增 `CheckinTokenService`，使用 `SecureRandom` 生成 32 字节随机值并编码为 43 位 Base64URL；数据库保存解码后字节的 SHA-256 摘要。
+- 新增 `QrCodeService`，引入 ZXing `core/javase 3.5.3`，生成 360×360 PNG 二维码并返回 data URL。
+- 二维码内容是 `<APP_FRONTEND_URL>/check-in#t=<token>`；URL fragment 不随普通 HTTP 请求或 Referer 发送，二维码中不包含活动 ID。
+- 新增 `CheckinService`。开启、关闭、重新生成和签到都先锁定 `activity` 行；签到在锁内用数据库 `NOW()` 校验场次未关闭、未过期，活动为 `PUBLISHED` 且处于签到窗口。
+- 学生身份只来自 JWT 的 `UserPrincipal`，活动由服务端根据凭证摘要解析；签到接口请求 DTO 不接受 `userId` 或 `activityId`。
+- `RegistrationMapper.checkIn` 使用 `WHERE status='REGISTERED' AND checked_in_at IS NULL` 条件更新并写入签到时间，防止重复签到和覆盖原时间。
+- 统一锁顺序为 `activity -> checkin_session -> registration`。签到、取消报名、管理员取消活动、关闭签到和重新生成二维码通过同一活动锁串行。
+- `RegistrationService` 支持 `CHECKED_IN` 查询与展示；正式占名额统计改为 `REGISTERED + CHECKED_IN`，签到后不会错误释放名额或导致签到率超过 100%。
+- 活动取消联动调用 `CheckinService.closeOnActivityCancellation`，与报名取消处于同一事务。
+- 管理端签到汇总返回 `state`、`expiresAt`、`uncheckedCount`、`checkedInCount`、`eligibleCount`、`checkinRate` 和 `canOpen`。
+
+### 前端实现
+
+- 管理端活动列表增加二维码签到操作入口，新增 `AdminActivityCheckinView.vue`。
+- 管理员可开启、关闭、重新生成二维码；页面展示实时倒计时、签到率、正式应到人数、尚未签到人数和已签到名单。
+- 页面刷新后不恢复原二维码，只保留场次状态，并提示重新生成会使旧二维码失效。
+- 新增学生 `CheckinView.vue`。扫码后从 URL fragment 读取凭证并立即清除地址 fragment；未登录时跳转登录页，登录后自动继续签到。
+- 凭证临时保存在 `sessionStorage`，签到成功或失败后立即清除。
+- “我的活动”、活动详情、状态筛选和状态样式支持 `CHECKED_IN`；已签到用户不再显示取消或重复报名按钮。
+- 移动端签到名单优先展示学生和签到时间，桌面端保留报名时间、签到时间和状态列。
+
+### 接口新增
+
+- `GET /api/admin/activities/{id}/check-in`
+- `POST /api/admin/activities/{id}/check-in/open`
+- `POST /api/admin/activities/{id}/check-in/close`
+- `POST /api/check-ins`
+- `GET /api/admin/activities/{id}/registrations?status=CHECKED_IN` 复用现有名单接口。
+
+### 测试结果
+
+| 检查项 | 实际执行结果 |
+| --- | --- |
+| 数据库迁移与重复执行 | 通过。实际执行 `db.ps1 start` 两次，迁移无重复错误；MySQL 5.7.37 中确认 `registration.checked_in_at`、签到索引及 `checkin_session` 结构。 |
+| 后端单元测试 `mvn test` | 通过。4 个测试，0 失败；新增测试确认 200 个随机凭证均不重复、长度与字符集正确、摘要稳定为 32 字节、非法凭证返回空；实际解码 ZXing PNG 并还原原始签到 URL。 |
+| 前端生产构建 `npm run build` | 通过。`vue-tsc -b` 无类型错误，Vite 构建 3424 个模块；仍有 Element Plus 全量引入产生的非阻断大包提示。 |
+| Day 1 真实接口回归 `smoke-test.ps1` | 通过。63 项检查全部通过。 |
+| Day 2 真实接口回归 `registration-api-test.ps1` | 通过。77 项检查全部通过，报名、候补、递补和并发抢最后名额未回退。 |
+| Day 3 真实接口测试 `checkin-api-test.ps1` | 通过。50 项断言全部通过，覆盖二维码格式与 ZXing PNG、数据库只存摘要、未登录 `401`、管理员越权 `403`、非法/过期/旧码、候补与取消用户拒绝、伪造 `userId/activityId` 无效、重复签到不改原时间、关闭/重签/活动取消、签到率及名单。 |
+| 10 客户端并发签到 | 通过。使用 10 个独立线程和独立 `HttpClient` 同时提交同一学生凭证，1 个请求返回 `200`，9 个返回 `409`，数据库最终只有 1 条带签到时间的 `CHECKED_IN` 记录。 |
+| Day 3 浏览器端到端 `npm run test:checkin-e2e` | 通过。21 项检查全部通过；实际完成管理员开启二维码、学生扫码后跳转登录、登录后自动签到、我的活动显示已签到、管理员刷新后不恢复原二维码、签到率和名单更新。桌面 1440px 与移动 390px 均无横向溢出，控制台 0 错误。 |
+| Day 1 浏览器回归 `npm run test:e2e` | 通过。21 项检查全部通过。 |
+| Day 2 浏览器回归 `npm run test:registration-e2e` | 通过。23 项检查全部通过。 |
+| 截图视觉检查 | 通过。输出 `.runtime/screenshots/day3-01-admin-qr-open.png` 至 `day3-05-admin-checkin-mobile.png`，已人工检查桌面管理员二维码页、移动学生签到结果、我的活动已签到、桌面签到名单和移动管理员页面。 |
+
+### 实现中处理的问题
+
+- 浏览器测试首次用 URL glob 匹配登录跳转发生超时，业务跳转实际正常；改为按 URL 对象检查 `pathname` 和 `redirect` 参数后验证通过。
+- 签到统计初版字段名 `registeredCount` 与报名汇总中的“正式占名额人数”含义不同，已改为 `uncheckedCount`，避免接口字段歧义。
+- 移动端签到名单初版优先露出报名时间，签到时间需要横向滚动；调整列最小宽度并在窄屏隐藏次要列后，移动端直接展示学生与签到时间。
+
+### 遗留边界
+
+- 二维码只能证明扫码者持有当前有效凭证，无法从密码学上证明学生一定处于现场；短有效期、管理员关闭和重新生成用于缩小凭证转发窗口。
+- 明文凭证和二维码图片不落库，因此管理员刷新或离开页面后不能恢复原二维码，只能重新生成。
+- 当前只有默认 10 分钟有效期和单个有效场次，不提供按活动自定义有效期、扫码定位或动态刷新二维码。
+- 签到与报名共用活动级行锁，课程项目规模下可保证一致性和低死锁风险；高并发大型活动可进一步评估更细粒度并发方案，但当前不引入 Redis 或分布式锁。
+
+### 当前运行入口
+
+- 前端：<http://127.0.0.1:5173>
+- 后端健康检查：<http://127.0.0.1:8080/api/health>
+- 项目数据库：`127.0.0.1:3307/campus_events`
+
 ## 第 6 天（最终交付，待执行）
 
 ### 任务状态
 
 - 本任务在 Day 1 至 Day 5 全部完成后执行。
-- 当前仅完成 Day 1、Day 2；本条目是最终交付要求登记，不代表 Day 3 至 Day 6 功能或 PDF 已经完成。
+- 当前已完成 Day 1 至 Day 3；本条目是最终交付要求登记，不代表 Day 4 至 Day 6 功能或 PDF 已经完成。
 - 最终必须基于届时仓库中的真实代码、SQL、测试与部署文件生成，不得把计划功能、未实现接口或未执行测试写成现有成果。
 
 ### 交付物

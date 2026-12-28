@@ -8,6 +8,7 @@ import {
   Building2,
   CalendarCheck2,
   CalendarDays,
+  CircleCheck,
   Clock3,
   FileText,
   Hash,
@@ -79,6 +80,7 @@ const registrationHeadline = computed(() => {
   if (!summary.value) return '正在读取报名信息'
   if (summary.value.myStatus === 'REGISTERED') return '已正式报名'
   if (summary.value.myStatus === 'WAITLISTED') return '正在候补'
+  if (summary.value.myStatus === 'CHECKED_IN') return '已完成签到'
   if (summary.value.myStatus === 'CANCELLED') return '报名已取消'
   return summary.value.remainingCapacity > 0 ? '当前可报名' : '名额已满，可加入候补'
 })
@@ -93,6 +95,11 @@ const registrationNote = computed(() => {
     return summary.value.queueAt
       ? `候补时间 ${summary.value.queueAt.slice(5, 16)}，有名额时按顺序递补`
       : '有名额时将按候补顺序自动递补'
+  }
+  if (summary.value.myStatus === 'CHECKED_IN') {
+    return summary.value.checkedInAt
+      ? `签到时间 ${summary.value.checkedInAt.slice(5, 16)}`
+      : '已完成现场签到'
   }
   if (summary.value.myStatus === 'CANCELLED') {
     return canRegister.value ? '当前仍可重新报名' : '当前已不能重新报名该活动'
@@ -272,6 +279,7 @@ watch(() => route.params.id, loadDetail, { immediate: true })
             :class="registrationStatus ? registrationStatus.tone : 'available'"
           >
             <CalendarCheck2 v-if="summary?.myStatus === 'REGISTERED'" :size="24" />
+            <CircleCheck v-else-if="summary?.myStatus === 'CHECKED_IN'" :size="24" />
             <Clock3 v-else-if="summary?.myStatus === 'WAITLISTED'" :size="24" />
             <Ban v-else-if="summary?.myStatus === 'CANCELLED'" :size="24" />
             <Users v-else :size="24" />
@@ -317,6 +325,14 @@ watch(() => route.params.id, loadDetail, { immediate: true })
               @click="cancelRegistration"
             >
               {{ summary.myStatus === 'REGISTERED' ? '取消报名' : '退出候补' }}
+            </el-button>
+            <el-button
+              v-else-if="summary?.myStatus === 'CHECKED_IN'"
+              type="success"
+              plain
+              disabled
+            >
+              已签到
             </el-button>
             <el-button
               v-else
@@ -599,6 +615,11 @@ watch(() => route.params.id, loadDetail, { immediate: true })
 .registration-icon.cancelled {
   background: #f8e5e2;
   color: #a54235;
+}
+
+.registration-icon.checked-in {
+  background: #dceee4;
+  color: #12613f;
 }
 
 .registration-copy {

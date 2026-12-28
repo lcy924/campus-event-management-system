@@ -18,6 +18,8 @@ public record AdminRegistrationResponse(
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         LocalDateTime cancelledAt,
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+        LocalDateTime checkedInAt,
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         LocalDateTime createdAt,
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         LocalDateTime updatedAt

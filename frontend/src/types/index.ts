@@ -81,7 +81,7 @@ export interface AdminActivityQuery {
   status?: ActivityStatus | ''
 }
 
-export type RegistrationStatus = 'REGISTERED' | 'WAITLISTED' | 'CANCELLED'
+export type RegistrationStatus = 'REGISTERED' | 'WAITLISTED' | 'CANCELLED' | 'CHECKED_IN'
 
 export interface RegistrationSummary {
   activityId: number
@@ -94,6 +94,7 @@ export interface RegistrationSummary {
   queueAt?: string
   registeredAt?: string
   cancelledAt?: string
+  checkedInAt?: string
   updatedAt?: string
 }
 
@@ -103,6 +104,7 @@ export interface MyRegistration {
   queueAt?: string
   registeredAt?: string
   cancelledAt?: string
+  checkedInAt?: string
   createdAt: string
   updatedAt: string
   activity: Activity
@@ -118,6 +120,7 @@ export interface AdminRegistration {
   queueAt?: string
   registeredAt?: string
   cancelledAt?: string
+  checkedInAt?: string
   createdAt: string
   updatedAt: string
 }
@@ -132,4 +135,35 @@ export interface AdminRegistrationQuery {
   page: number
   size: number
   status?: RegistrationStatus | ''
+}
+
+export type CheckinSessionState = 'NOT_OPENED' | 'OPEN' | 'EXPIRED' | 'CLOSED'
+
+export interface AdminCheckinSummary {
+  activityId: number
+  state: CheckinSessionState
+  sessionId?: number
+  expiresAt?: string
+  uncheckedCount: number
+  checkedInCount: number
+  eligibleCount: number
+  checkinRate: number
+  remainingSeconds: number
+  canOpen: boolean
+}
+
+export interface AdminCheckinOpened {
+  activityId: number
+  sessionId: number
+  expiresAt: string
+  qrContent: string
+  qrImageDataUrl: string
+}
+
+export interface CheckinResult {
+  registrationId: number
+  activityId: number
+  activityTitle: string
+  status: 'CHECKED_IN'
+  checkedInAt: string
 }

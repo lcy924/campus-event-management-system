@@ -102,6 +102,9 @@ function statusTime(record: MyRegistration): { label: string; value: string } {
   if (record.status === 'WAITLISTED') {
     return { label: '进入候补时间', value: formatDateTime(record.queueAt) }
   }
+  if (record.status === 'CHECKED_IN') {
+    return { label: '签到时间', value: formatDateTime(record.checkedInAt) }
+  }
   return { label: '取消时间', value: formatDateTime(record.cancelledAt) }
 }
 
@@ -145,7 +148,7 @@ onMounted(loadRecords)
       <div>
         <p class="eyebrow">学生工作台</p>
         <h1>我的活动</h1>
-        <p class="subline">查看正式报名、候补和已取消的活动记录。</p>
+        <p class="subline">查看正式报名、候补、已签到和已取消的活动记录。</p>
       </div>
       <div class="record-count">
         <CalendarCheck2 :size="20" />

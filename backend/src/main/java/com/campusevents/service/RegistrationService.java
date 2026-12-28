@@ -36,6 +36,7 @@ public class RegistrationService {
     public static final String STATUS_REGISTERED = "REGISTERED";
     public static final String STATUS_WAITLISTED = "WAITLISTED";
     public static final String STATUS_CANCELLED = "CANCELLED";
+    public static final String STATUS_CHECKED_IN = "CHECKED_IN";
 
     private final ActivityMapper activityMapper;
     private final RegistrationMapper registrationMapper;
@@ -64,11 +65,13 @@ public class RegistrationService {
                     ? "您已正式报名该活动，请勿重复报名"
                     : STATUS_WAITLISTED.equals(existing.getStatus())
                     ? "您已在该活动的候补队列中"
+                    : STATUS_CHECKED_IN.equals(existing.getStatus())
+                    ? "您已完成签到，请勿重复报名"
                     : "当前报名状态不允许重复报名";
             throw BusinessException.conflict(message);
         }
 
-        long registeredCount = registrationMapper.countByActivityAndStatus(activityId, STATUS_REGISTERED);
+        long registeredCount = registrationMapper.countOccupiedForActivity(activityId);
         boolean hasSpot = registeredCount < activity.getCapacity();
         String targetStatus = hasSpot ? STATUS_REGISTERED : STATUS_WAITLISTED;
         LocalDateTime queueAt = hasSpot ? null : nextQueueAt(activityId);
@@ -117,6 +120,9 @@ public class RegistrationService {
         if (STATUS_CANCELLED.equals(existing.getStatus())) {
             throw BusinessException.conflict("您已取消该活动，请勿重复取消");
         }
+        if (STATUS_CHECKED_IN.equals(existing.getStatus())) {
+            throw BusinessException.conflict("您已完成签到，不能取消报名");
+        }
         if (!STATUS_REGISTERED.equals(existing.getStatus())
                 && !STATUS_WAITLISTED.equals(existing.getStatus())) {
             throw BusinessException.conflict("当前报名状态不允许取消");
@@ -137,10 +143,7 @@ public class RegistrationService {
         }
 
         if (wasRegistered) {
-            long registeredCount = registrationMapper.countByActivityAndStatus(
-                    activityId,
-                    STATUS_REGISTERED
-            );
+            long registeredCount = registrationMapper.countOccupiedForActivity(activityId);
             if (registeredCount < activity.getCapacity()) {
                 promoteFirstWaitlisted(activityId, now);
             }
@@ -186,6 +189,7 @@ public class RegistrationService {
                         registration.getQueueAt(),
                         registration.getRegisteredAt(),
                         registration.getCancelledAt(),
+                        registration.getCheckedInAt(),
                         registration.getCreatedAt(),
                         registration.getUpdatedAt(),
                         ActivityResponse.from(activities.get(registration.getActivityId()))
@@ -231,6 +235,7 @@ public class RegistrationService {
                             registration.getQueueAt(),
                             registration.getRegisteredAt(),
                             registration.getCancelledAt(),
+                            registration.getCheckedInAt(),
                             registration.getCreatedAt(),
                             registration.getUpdatedAt()
                     );
@@ -332,10 +337,7 @@ public class RegistrationService {
     }
 
     private RegistrationSummaryResponse buildSummary(Activity activity, Registration registration) {
-        long registeredCount = registrationMapper.countByActivityAndStatus(
-                activity.getId(),
-                STATUS_REGISTERED
-        );
+        long registeredCount = registrationMapper.countOccupiedForActivity(activity.getId());
         long waitlistedCount = registrationMapper.countByActivityAndStatus(
                 activity.getId(),
                 STATUS_WAITLISTED
@@ -353,6 +355,7 @@ public class RegistrationService {
                     null,
                     null,
                     null,
+                    null,
                     null
             );
         }
@@ -367,6 +370,7 @@ public class RegistrationService {
                 registration.getQueueAt(),
                 registration.getRegisteredAt(),
                 registration.getCancelledAt(),
+                registration.getCheckedInAt(),
                 registration.getUpdatedAt()
         );
     }
@@ -378,6 +382,7 @@ public class RegistrationService {
         String normalized = status.trim().toUpperCase(Locale.ROOT);
         if (!STATUS_REGISTERED.equals(normalized)
                 && !STATUS_WAITLISTED.equals(normalized)
+                && !STATUS_CHECKED_IN.equals(normalized)
                 && !STATUS_CANCELLED.equals(normalized)) {
             throw BusinessException.badRequest("不支持的报名状态");
         }
@@ -391,6 +396,10 @@ public class RegistrationService {
         }
         if (STATUS_WAITLISTED.equals(status)) {
             query.orderByAsc(Registration::getQueueAt).orderByAsc(Registration::getId);
+            return;
+        }
+        if (STATUS_CHECKED_IN.equals(status)) {
+            query.orderByDesc(Registration::getCheckedInAt).orderByDesc(Registration::getId);
             return;
         }
         if (STATUS_CANCELLED.equals(status)) {

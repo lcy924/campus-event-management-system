@@ -22,6 +22,12 @@ const router = createRouter({
       meta: { guestOnly: true, title: '登录' },
     },
     {
+      path: '/check-in',
+      name: 'check-in',
+      component: () => import('../views/CheckinView.vue'),
+      meta: { title: '二维码签到' },
+    },
+    {
       path: '/',
       component: () => import('../layouts/AppShell.vue'),
       meta: { requiresAuth: true },
@@ -59,6 +65,12 @@ const router = createRouter({
           name: 'admin-activity-registrations',
           component: () => import('../views/AdminActivityRegistrationsView.vue'),
           meta: { requiresAuth: true, roles: ['ADMIN'], title: '报名名单' },
+        },
+        {
+          path: 'admin/activities/:id/check-in',
+          name: 'admin-activity-checkin',
+          component: () => import('../views/AdminActivityCheckinView.vue'),
+          meta: { requiresAuth: true, roles: ['ADMIN'], title: '签到管理' },
         },
       ],
     },

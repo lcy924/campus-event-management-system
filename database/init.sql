@@ -55,16 +55,36 @@ CREATE TABLE IF NOT EXISTS registration (
   queue_at DATETIME(6) NULL,
   registered_at DATETIME NULL,
   cancelled_at DATETIME NULL,
+  checked_in_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_registration_activity_user (activity_id, user_id),
   KEY idx_registration_waitlist (activity_id, status, queue_at, id),
+  KEY idx_registration_checkin (activity_id, status, checked_in_at, id),
   KEY idx_registration_user (user_id, status, updated_at, id),
   CONSTRAINT fk_registration_activity
     FOREIGN KEY (activity_id) REFERENCES activity (id),
   CONSTRAINT fk_registration_user
     FOREIGN KEY (user_id) REFERENCES app_user (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS checkin_session (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  activity_id BIGINT UNSIGNED NOT NULL,
+  token_hash BINARY(32) NOT NULL,
+  created_by BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NOT NULL,
+  closed_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_checkin_session_token_hash (token_hash),
+  KEY idx_checkin_session_activity (activity_id, closed_at, expires_at, id),
+  KEY idx_checkin_session_creator (created_by),
+  CONSTRAINT fk_checkin_session_activity
+    FOREIGN KEY (activity_id) REFERENCES activity (id),
+  CONSTRAINT fk_checkin_session_creator
+    FOREIGN KEY (created_by) REFERENCES app_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS operation_log (

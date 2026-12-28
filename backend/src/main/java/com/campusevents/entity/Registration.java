@@ -17,6 +17,7 @@ public class Registration {
     private LocalDateTime queueAt;
     private LocalDateTime registeredAt;
     private LocalDateTime cancelledAt;
+    private LocalDateTime checkedInAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -74,6 +75,14 @@ public class Registration {
 
     public void setCancelledAt(LocalDateTime cancelledAt) {
         this.cancelledAt = cancelledAt;
+    }
+
+    public LocalDateTime getCheckedInAt() {
+        return checkedInAt;
+    }
+
+    public void setCheckedInAt(LocalDateTime checkedInAt) {
+        this.checkedInAt = checkedInAt;
     }
 
     public LocalDateTime getCreatedAt() {

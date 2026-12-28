@@ -32,6 +32,9 @@ app:
   jwt:
     secret: ${APP_JWT_SECRET}
     expiration-minutes: ${APP_JWT_EXPIRATION_MINUTES:480}
+  checkin:
+    validity-minutes: ${APP_CHECKIN_VALIDITY_MINUTES:10}
+    frontend-url: ${APP_FRONTEND_URL:http://127.0.0.1:5173}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
 
