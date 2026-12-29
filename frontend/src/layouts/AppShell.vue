@@ -2,7 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { CalendarCheck2, CalendarDays, ListChecks, LogOut, Menu, X } from 'lucide-vue-next'
+import {
+  CalendarCheck2,
+  CalendarDays,
+  ClipboardList,
+  ListChecks,
+  ListOrdered,
+  LogOut,
+  Menu,
+  QrCode,
+  ScrollText,
+  ShieldCheck,
+  X,
+} from 'lucide-vue-next'
 import BrandMark from '../components/BrandMark.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -56,19 +68,49 @@ function handleLogout() {
       </div>
 
       <nav class="sidebar-nav" aria-label="主导航">
-        <span class="nav-caption">工作台</span>
-        <router-link to="/activities" class="nav-link">
-          <CalendarDays :size="19" />
-          <span>活动大厅</span>
-        </router-link>
-        <router-link v-if="!auth.isAdmin" to="/my-activities" class="nav-link">
-          <CalendarCheck2 :size="19" />
-          <span>我的活动</span>
-        </router-link>
-        <router-link v-if="auth.isAdmin" to="/admin/activities" class="nav-link">
-          <ListChecks :size="19" />
-          <span>活动管理</span>
-        </router-link>
+        <template v-if="!auth.isAdmin">
+          <span class="nav-caption">学生工作台</span>
+          <router-link to="/activities" class="nav-link">
+            <CalendarDays :size="19" />
+            <span>活动大厅</span>
+          </router-link>
+          <router-link to="/my-activities" class="nav-link">
+            <CalendarCheck2 :size="19" />
+            <span>我的活动</span>
+          </router-link>
+        </template>
+
+        <template v-else>
+          <span class="nav-caption">管理工作台</span>
+          <router-link to="/admin/dashboard" class="nav-link">
+            <ShieldCheck :size="19" />
+            <span>数据仪表盘</span>
+          </router-link>
+          <router-link to="/admin/activities" class="nav-link">
+            <ListChecks :size="19" />
+            <span>活动管理</span>
+          </router-link>
+
+          <span class="nav-caption section-caption">报名与签到</span>
+          <router-link to="/admin/registrations" class="nav-link">
+            <ClipboardList :size="19" />
+            <span>报名名单</span>
+          </router-link>
+          <router-link to="/admin/waitlist" class="nav-link">
+            <ListOrdered :size="19" />
+            <span>候补名单</span>
+          </router-link>
+          <router-link to="/admin/checkin" class="nav-link">
+            <QrCode :size="19" />
+            <span>签到管理</span>
+          </router-link>
+
+          <span class="nav-caption section-caption">系统审计</span>
+          <router-link to="/admin/logs" class="nav-link">
+            <ScrollText :size="19" />
+            <span>操作日志</span>
+          </router-link>
+        </template>
       </nav>
 
       <div class="sidebar-user">
@@ -167,6 +209,10 @@ function handleLogout() {
   letter-spacing: 0;
 }
 
+.nav-caption.section-caption {
+  margin-top: 13px;
+}
+
 .nav-link {
   display: flex;
   min-height: 44px;
@@ -185,12 +231,17 @@ function handleLogout() {
   color: #fff;
 }
 
-.nav-link.router-link-active {
+.nav-link.router-link-active:not(.router-link-exact-active) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.nav-link.router-link-exact-active {
   background: #f2f5f1;
   color: #183128;
 }
 
-.nav-link.router-link-active svg {
+.nav-link.router-link-exact-active svg {
   color: var(--brand);
 }
 

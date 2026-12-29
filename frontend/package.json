@@ -9,11 +9,13 @@
     "test:e2e": "node scripts/e2e-visual.mjs",
     "test:registration-e2e": "node scripts/e2e-registration.mjs",
     "test:checkin-e2e": "node scripts/e2e-checkin.mjs",
+    "test:day4-e2e": "node scripts/e2e-day4.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "axios": "^1.23.0",
     "dayjs": "^1.11.23",
+    "echarts": "^6.1.0",
     "element-plus": "^2.14.10",
     "lucide-vue-next": "^0.577.0",
     "pinia": "^4.1.1",

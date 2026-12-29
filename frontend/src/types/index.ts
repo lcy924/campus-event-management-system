@@ -167,3 +167,62 @@ export interface CheckinResult {
   status: 'CHECKED_IN'
   checkedInAt: string
 }
+
+export interface DashboardCategoryStat {
+  category: string
+  activityCount: number
+  capacity: number
+  formalRegistrationCount: number
+  waitlistCount: number
+  checkedInCount: number
+  registrationRate: number
+  checkinRate: number
+}
+
+export interface DashboardHotActivity {
+  id: number
+  title: string
+  category: string
+  status: ActivityStatus
+  startTime: string
+  capacity: number
+  formalRegistrationCount: number
+  waitlistCount: number
+  checkedInCount: number
+  registrationRate: number
+  checkinRate: number
+}
+
+export interface DashboardData {
+  generatedAt: string
+  activityCount: number
+  publishedActivityCount: number
+  draftActivityCount: number
+  cancelledActivityCount: number
+  formalRegistrationCount: number
+  waitlistCount: number
+  checkedInCount: number
+  publishedCapacity: number
+  registrationRate: number
+  checkinRate: number
+  categories: DashboardCategoryStat[]
+  hotActivities: DashboardHotActivity[]
+}
+
+export interface OperationLog {
+  id: number
+  userId: number
+  username: string
+  action: string
+  targetType: string
+  targetId: number
+  detail: string
+  createdAt: string
+}
+
+export interface OperationLogQuery {
+  page: number
+  size: number
+  action?: string
+  keyword?: string
+}

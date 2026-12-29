@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { CalendarDays, RefreshCw, Search } from 'lucide-vue-next'
 import ActivityCard from '../components/ActivityCard.vue'
+import hallCampus from '../assets/login-campus.jpg'
 import { getHallActivities } from '../api/activities'
 import { getApiErrorMessage } from '../api/http'
 import { useAuthStore } from '../stores/auth'
@@ -132,8 +133,12 @@ onMounted(() => {
 
 <template>
   <div class="page-wrap hall-page">
-    <header class="page-heading hall-heading">
-      <div>
+    <header
+      class="page-heading hall-heading hall-hero"
+      :style="{ backgroundImage: `url(${hallCampus})` }"
+    >
+      <span class="hero-shade" aria-hidden="true"></span>
+      <div class="hero-copy">
         <p class="eyebrow">活动大厅</p>
         <h1>{{ greeting }}，{{ displayName }}</h1>
         <p class="subline">{{ todayText }} · 看看校园里正在发生什么</p>
@@ -246,17 +251,58 @@ onMounted(() => {
 
 .hall-heading {
   align-items: center;
+  position: relative;
+  overflow: hidden;
+  min-height: 218px;
+  margin-bottom: 20px;
+  padding: 32px 34px;
+  border-radius: 8px;
+  background-color: #183127;
+  background-position: center 42%;
+  background-size: cover;
+  color: #fff;
+  isolation: isolate;
+}
+
+.hero-shade {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: rgba(12, 32, 24, 0.67);
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 700px;
+}
+
+.hall-hero .eyebrow {
+  color: #f6c5ac;
+}
+
+.hall-hero h1 {
+  color: #fffdf8;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+
+.hall-hero .subline {
+  color: #d9e4df;
 }
 
 .hall-count {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   align-items: center;
   gap: 12px;
   padding: 11px 16px 11px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 8px;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 30px rgba(10, 25, 19, 0.16);
+  backdrop-filter: blur(8px);
 }
 
 .count-icon {
@@ -265,8 +311,8 @@ onMounted(() => {
   height: 40px;
   place-items: center;
   border-radius: 7px;
-  background: var(--brand-soft);
-  color: var(--brand);
+  background: #dcebe3;
+  color: var(--brand-deep);
 }
 
 .hall-count > div {
@@ -275,21 +321,21 @@ onMounted(() => {
 }
 
 .hall-count small {
-  color: var(--muted);
+  color: #69766f;
   font-size: 11px;
   font-weight: 650;
 }
 
 .hall-count strong {
   margin-top: 1px;
-  color: var(--ink);
+  color: #17231e;
   font-size: 20px;
   font-weight: 760;
   line-height: 1.2;
 }
 
 .hall-count em {
-  color: var(--muted);
+  color: #6f7a74;
   font-size: 12px;
   font-style: normal;
   font-weight: 600;
@@ -298,6 +344,7 @@ onMounted(() => {
 .filter-panel {
   padding: 18px 20px 16px;
   margin-bottom: 24px;
+  box-shadow: 0 6px 20px rgba(23, 35, 30, 0.035);
 }
 
 .search-row {
@@ -405,9 +452,20 @@ onMounted(() => {
 @media (max-width: 760px) {
   .hall-heading {
     align-items: flex-start;
+    min-height: 256px;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 25px 22px;
+    background-position: 58% center;
+  }
+
+  .hall-hero .subline {
+    font-size: 13px;
+    line-height: 1.55;
   }
 
   .hall-count {
+    margin-top: 2px;
     padding: 8px 12px 8px 9px;
   }
 

@@ -1,14 +1,14 @@
 # 校园活动报名与签到管理系统
 
-第 3 天可运行版本：在 Day 1、Day 2 稳定功能上增加 ZXing 二维码签到、有效期、管理员签到控制、签到名单与签到率。
+第 4 天可运行版本：在 Day 1 至 Day 3 稳定业务之上，完成管理员数据仪表盘、独立报名/候补/签到工作区、操作日志查询，以及学生端活动大厅和详情页的展示升级。
 
-> 当前范围包含 Day 1 至 Day 3。数据分析尚未实现。
+> 当前范围包含 Day 1 至 Day 4。仪表盘全部统计由后端聚合，前端使用 ECharts 展示。
 
 ## 技术栈
 
 | 层级 | 技术 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Vue Router、Axios、Lucide |
+| 前端 | Vue 3、TypeScript、Vite、Element Plus、Pinia、Vue Router、Axios、Lucide、ECharts |
 | 后端 | Java 17、Spring Boot 3.3.5、Spring Security 6、JWT（JJWT 0.12.6）、MyBatis-Plus 3.5.7、Spring Validation |
 | 数据库 | 本机 MySQL 5.7.37（按用户确认使用现有安装，SQL 与 MySQL 8 兼容） |
 
@@ -102,6 +102,18 @@ Copy-Item .env.example .env
 - 管理员可查看实时签到率、正式应到人数、尚未签到人数和已签到名单；签到率按 `CHECKED_IN / (REGISTERED + CHECKED_IN)` 计算。
 - 签到状态为终态，学生不可在签到后取消报名；活动取消时关闭当前签到场次并保留已经签到的历史记录。
 
+### Day 4
+
+- 新增管理员数据仪表盘，集中展示活动数量、正式报名人数、候补人数、签到人数、报名率和签到率。
+- 报名率口径为 `已发布活动正式报名人数 / 已发布活动总容量`；签到率口径为 `已签到人数 / 正式报名人数`，其中正式报名包含 `REGISTERED` 与 `CHECKED_IN`。
+- 仪表盘聚合限定当前已发布活动，已取消活动保留的历史 `CHECKED_IN` 记录不会再次计入总览指标，避免报名率或签到率失真。
+- 新增活动分类统计与热门活动排行接口；分类容量先按活动聚合再汇总，避免多条报名记录重复放大容量。
+- 使用 ECharts 绘制分类统计柱状图、活动状态环形图和热门活动横向排行图，图表按需注册并随仪表盘路由异步加载。
+- 新增管理员独立“报名名单”“候补名单”“签到管理”入口，采用自定义名单行与移动端卡片布局，并展示后端返回的状态人数、候补顺位和签到进度。
+- 新增操作日志分页查询、操作类型筛选和关键词搜索页面，采用审计时间线展示，不修改既有日志写入逻辑。
+- 学生活动大厅增加真实校园图片欢迎区与统一筛选视觉；活动详情页增加报名、候补、签到三段状态进度条，并强化候补状态展示。
+- 仪表盘、名单、候补、签到入口、操作日志、活动大厅和活动详情均处理加载态、空状态、错误态，并适配桌面与 390px 移动端。
+
 ## 接口概览
 
 统一响应：
@@ -138,6 +150,8 @@ Copy-Item .env.example .env
 | `DELETE` | `/api/activities/{id}/registrations/me` | 学生 | 取消报名或退出候补 |
 | `GET` | `/api/registrations/me` | 学生 | 我的活动分页列表；支持 `page`、`size`、`status` |
 | `GET` | `/api/admin/activities/{id}/registrations` | 管理员 | 报名名单分页；支持 `page`、`size`、`status` |
+| `GET` | `/api/admin/dashboard` | 管理员 | 仪表盘核心指标、活动分类统计和热门活动排行 |
+| `GET` | `/api/admin/operation-logs` | 管理员 | 操作日志分页；支持 `page`、`size`、`action`、`keyword` |
 | `POST` | `/api/check-ins` | 学生 | 提交二维码随机凭证，完成本人活动签到 |
 
 ## 数据库
@@ -192,6 +206,7 @@ cd ..
 .\scripts\smoke-test.ps1
 .\scripts\registration-api-test.ps1
 .\scripts\checkin-api-test.ps1
+.\scripts\day4-api-test.ps1
 
 # 前端类型检查与生产构建
 cd frontend
@@ -205,9 +220,12 @@ npm run test:registration-e2e
 
 # Day 3 二维码生成、扫码登录衔接、签到和管理员统计浏览器验证
 npm run test:checkin-e2e
+
+# Day 4 仪表盘、ECharts、报名/候补/签到工作区、操作日志与展示页浏览器验证
+npm run test:day4-e2e
 ```
 
-`registration-api-test.ps1` 会连接真实 MySQL，创建临时学生账号，并使用 10 个独立 HTTP 客户端并发争抢最后一个名额；测试结束后清理自身创建的数据。验证结果、环境偏差与遗留事项以 [PROJECT_LOG.md](PROJECT_LOG.md) 为准。
+`registration-api-test.ps1` 和 `day4-api-test.ps1` 都会连接真实 MySQL、创建临时账号和活动，并在结束后清理自身数据。第 4 天接口脚本会逐项核对仪表盘聚合值与数据库结果、权限边界、取消活动后的统计口径以及操作日志筛选。验证结果、环境偏差与遗留事项以 [PROJECT_LOG.md](PROJECT_LOG.md) 为准。
 
 ## 素材说明
 

@@ -58,6 +58,27 @@ const isStudent = computed(() => auth.user?.role === 'STUDENT')
 const registrationStatus = computed(() =>
   summary.value?.myStatus ? registrationStatusMeta[summary.value.myStatus] : null,
 )
+const registrationPhase = computed(() => {
+  if (!activity.value) return ''
+  const now = Date.now()
+  const deadline = Date.parse(activity.value.registrationDeadline.replace(' ', 'T'))
+  const start = Date.parse(activity.value.startTime.replace(' ', 'T'))
+  if (now < deadline) return '报名进行中'
+  if (now < start) return '报名已截止'
+  return '活动已开始'
+})
+const checkinPhase = computed(() => {
+  if (!activity.value) return ''
+  if (activity.value.status === 'CANCELLED') return '活动已取消'
+  const now = Date.now()
+  const start = Date.parse(activity.value.startTime.replace(' ', 'T'))
+  const end = Date.parse(activity.value.endTime.replace(' ', 'T'))
+  if (now < start) return '活动开始后开放'
+  if (now < end) return '签到时段进行中'
+  return '活动已结束'
+})
+const checkinPhaseActive = computed(() => checkinPhase.value === '签到时段进行中')
+const registrationPhaseActive = computed(() => registrationPhase.value === '报名进行中')
 const canRegister = computed(() => {
   if (!activity.value) return false
   return canRegisterSummary(
@@ -272,7 +293,12 @@ watch(() => route.params.id, loadDetail, { immediate: true })
         <span>该活动当前为草稿，仅管理员可见。</span>
       </div>
 
-      <section v-if="isStudent" v-loading="summaryLoading" class="registration-panel surface-panel">
+      <section
+        v-if="isStudent"
+        v-loading="summaryLoading"
+        class="registration-panel surface-panel"
+        :class="summary?.myStatus ? `state-${summary.myStatus.toLowerCase()}` : 'state-none'"
+      >
         <div class="registration-main">
           <span
             class="registration-icon"
@@ -286,7 +312,16 @@ watch(() => route.params.id, loadDetail, { immediate: true })
           </span>
           <div class="registration-copy">
             <span class="registration-kicker">我的报名</span>
-            <h2>{{ registrationHeadline }}</h2>
+            <div class="registration-title-line">
+              <h2>{{ registrationHeadline }}</h2>
+              <span
+                v-if="registrationStatus"
+                class="status-pill"
+                :class="registrationStatus.tone"
+              >
+                {{ registrationStatus.label }}
+              </span>
+            </div>
             <p v-if="!summaryError">{{ registrationNote || '正在读取当前名额与报名状态' }}</p>
             <p v-else class="registration-error">{{ summaryError }}</p>
           </div>
@@ -352,6 +387,40 @@ watch(() => route.params.id, loadDetail, { immediate: true })
               }}
             </el-button>
           </template>
+        </div>
+      </section>
+
+      <section v-if="isStudent && !summaryError" class="journey-strip" aria-label="活动参与进度">
+        <div class="journey-step" :class="{ active: registrationPhaseActive }">
+          <span class="step-index">01</span>
+          <div>
+            <small>报名阶段</small>
+            <strong>{{ registrationPhase || '读取中' }}</strong>
+          </div>
+        </div>
+        <span class="step-line" aria-hidden="true"></span>
+        <div class="journey-step" :class="{ active: summary?.myStatus === 'WAITLISTED' }">
+          <span class="step-index">02</span>
+          <div>
+            <small>候补状态</small>
+            <strong>
+              {{
+                summary
+                  ? summary.waitlistedCount > 0
+                    ? `候补 ${summary.waitlistedCount} 人`
+                    : '当前无候补'
+                  : '读取中'
+              }}
+            </strong>
+          </div>
+        </div>
+        <span class="step-line" aria-hidden="true"></span>
+        <div class="journey-step" :class="{ active: checkinPhaseActive }">
+          <span class="step-index">03</span>
+          <div>
+            <small>现场签到</small>
+            <strong>{{ checkinPhase || '读取中' }}</strong>
+          </div>
         </div>
       </section>
 
@@ -581,12 +650,28 @@ watch(() => route.params.id, loadDetail, { immediate: true })
 }
 
 .registration-panel {
+  position: relative;
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.75fr) auto;
   gap: 26px;
   margin-top: 18px;
   padding: 20px 24px;
+  border-left: 4px solid var(--state-accent, #cbd3cc);
+  overflow: hidden;
+}
+
+.registration-panel.state-registered,
+.registration-panel.state-checked_in {
+  --state-accent: #23805d;
+}
+
+.registration-panel.state-waitlisted {
+  --state-accent: #d59a33;
+}
+
+.registration-panel.state-cancelled {
+  --state-accent: #b85a4a;
 }
 
 .registration-main {
@@ -637,6 +722,17 @@ watch(() => route.params.id, loadDetail, { immediate: true })
   color: var(--ink);
   font-size: 20px;
   font-weight: 740;
+}
+
+.registration-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.registration-title-line .status-pill {
+  margin-top: 2px;
 }
 
 .registration-copy p {
@@ -711,6 +807,74 @@ watch(() => route.params.id, loadDetail, { immediate: true })
 
 .registration-actions :deep(.el-button) {
   min-width: 116px;
+}
+
+.journey-strip {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(36px, 1fr) auto minmax(36px, 1fr) auto;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 13px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.journey-step {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.step-index {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: #e9eeea;
+  color: #69766f;
+  font-size: 10px;
+  font-weight: 760;
+}
+
+.journey-step.active .step-index {
+  background: #dcece3;
+  color: var(--brand-deep);
+}
+
+.journey-step > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.journey-step small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.journey-step strong {
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 690;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.journey-step.active strong {
+  color: var(--brand-deep);
+}
+
+.step-line {
+  height: 1px;
+  background: #dfe4de;
 }
 
 .detail-layout {
@@ -872,6 +1036,14 @@ watch(() => route.params.id, loadDetail, { immediate: true })
   .description-panel {
     min-height: auto;
   }
+
+  .journey-strip {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .step-line {
+    display: none;
+  }
 }
 
 @media (max-width: 680px) {
@@ -922,6 +1094,22 @@ watch(() => route.params.id, loadDetail, { immediate: true })
   .registration-actions,
   .registration-actions :deep(.el-button) {
     width: 100%;
+  }
+
+  .journey-strip {
+    grid-template-columns: 1fr;
+    gap: 11px;
+    padding: 14px 16px;
+  }
+
+  .journey-step {
+    padding-bottom: 11px;
+    border-bottom: 1px solid #e7ebe7;
+  }
+
+  .journey-step:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
   }
 
   .description-panel,

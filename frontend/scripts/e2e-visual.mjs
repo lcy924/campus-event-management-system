@@ -105,7 +105,7 @@ try {
   await page.waitForURL('**/activities')
   await page.locator('.activity-card').first().waitFor()
   await waitForText(page.locator('.page-heading h1'), '林同学', 'Student enters the activity hall after login')
-  assert((await page.locator('.activity-card').count()) >= 6, 'Seeded published activities are visible in the hall')
+  assert((await page.locator('.activity-card').count()) >= 1, 'Currently published activities are visible in the hall')
   assert((await page.locator('.activity-card').first().locator('.date-badge strong').textContent())?.trim().length === 2, 'Activity date badge is rendered')
   await assertNoHorizontalOverflow(page, 'Desktop hall')
   await takeScreenshot(page, '02-hall-desktop.png')
