@@ -383,12 +383,115 @@
 - 后端健康检查：<http://127.0.0.1:8080/api/health>
 - 项目数据库：`127.0.0.1:3307/campus_events`
 
+## 第 5 天（2026-12-30）
+
+### 今日目标
+
+- 完成登录、权限、学生数据隔离、报名/取消/候补/递补、并发名额、签到凭证、统计口径、数据库索引约束和前端构建检查。
+- 优先修复阻塞交付的安全与生产部署问题，不增加业务功能，不进行无关重构。
+- 编写 Dockerfile、Docker Compose、Nginx 配置和部署 README，区分开发与生产环境。
+- 实际执行测试并如实记录结果、部署方式和剩余边界。
+
+### 检查结论与核心修复
+
+1. 登录、权限与数据隔离
+   - 复现确认：账号登录取得 JWT 后被禁用，原实现仍允许该 JWT 访问 `/api/auth/me`，实际返回 `200`，属于核心认证缺陷。
+   - 已修复 `JwtService.isTokenValid`：每次请求除验签、用户名和过期时间外，同步检查数据库加载用户的启用、锁定、账号有效期和凭证有效期状态。修复后同一场景 `/api/auth/me` 与报名接口均立即返回 `401`，禁用账号重新登录也返回 `401`。
+   - 复核 `/api/admin/**`、学生报名/名单、签到、仪表盘、操作日志的 Controller 与服务层权限；匿名请求返回 `401`，学生访问管理端和签到控制返回 `403`，管理员不能调用学生专属接口。
+   - 学生报名状态、我的活动、取消和签到均只从 JWT `UserPrincipal` 获取用户身份，不接受客户端提交的 `userId`；聚合名额可公开给当前学生，但不返回其他学生的报名编号或身份。
+   - 单元测试中的 JWT 密钥改为运行时随机生成，仓库不存在固定 JWT 密钥字面量。
+
+2. 报名、取消、候补与递补
+   - 复核活动行锁 `activity -> registration`、`REGISTERED + CHECKED_IN` 占名额统计、候补 `queue_at ASC, id ASC`、取消正式报名后仅递补一位、取消候补不触发递补、取消后复用原记录及活动取消批量取消规则。
+   - 10 个独立 HTTP 客户端并发争抢容量为 1 的活动：10 个业务响应完整，数据库最终严格为 1 条 `REGISTERED`、9 条 `WAITLISTED`，9 个候补时间均唯一递增。
+   - 通过数据库触发器强制递补更新失败，确认取消操作返回失败时原正式报名和候补记录整体回滚。
+
+3. 签到凭证与重复签到
+   - 复核 256 位 `SecureRandom` 凭证、数据库仅存 `BINARY(32)` SHA-256 摘要、二维码不含活动 ID、有效期和活动时间窗、重新生成使旧码失效、活动取消关闭场次。
+   - `WAITLISTED`、`CANCELLED`、未报名、过期/关闭/旧凭证均被拒绝；重复提交不覆盖首次签到时间。
+   - 10 个独立 HTTP 客户端同时提交同一有效凭证，仅 1 次成功，另外 9 次返回 `409`，数据库最终只有 1 条带签到时间的 `CHECKED_IN` 记录。
+
+4. 数据统计
+   - 重新核对仪表盘八项总量与数据库聚合逐项一致，正式报名包含 `REGISTERED + CHECKED_IN`，签到率分母不因签到而减少。
+   - 验证分类容量先按活动聚合再汇总、分类与总览比例、热门活动排行，以及“签到后取消活动”的历史记录不进入已发布口径。
+   - 所有关键业务时间判断已统一改用数据库时钟：活动大厅结束时间过滤、发布、取消、报名、取消报名；签到和候补原已使用数据库时钟。生产容器同时固定 JVM 与 MySQL 时区为 `Asia/Shanghai/+08:00`。
+
+5. 数据库索引与约束
+   - 实际查询 `information_schema` 核对五张表均为 InnoDB；确认用户名、报名 `(activity_id, user_id)`、签到凭证摘要唯一索引，以及活动、报名、签到场次、操作日志外键。
+   - 补充三项高频查询索引并同步到 `database/init.sql` 与可重复执行的 `database/day5-quality.sql`：
+     - `registration(user_id, updated_at, id)`：学生“我的活动”默认时间倒序。
+     - `operation_log(created_at, id)`：管理员全量时间线。
+     - `operation_log(action, created_at, id)`：操作类型筛选后按时间倒序。
+   - `scripts/db.ps1` 每次启动数据库都会执行 Day 5 迁移；实际连续启动两次无重复索引错误。
+   - MySQL 5.7 不执行 `CHECK` 约束，状态迁移、容量、时间先后和文本长度继续由后端校验，数据库通过非空、唯一索引和外键兜底。
+
+6. 前端构建
+   - `vue-tsc -b` 无类型错误，Vite 成功构建 4028 个模块。
+   - 仍存在非阻断大包提示：主 JS 1,092.35 kB（gzip 355.38 kB），仪表盘分包 543.54 kB（gzip 183.64 kB），Element Plus 全量引入 CSS 368.46 kB（gzip 50.05 kB）。本次不做无关拆包改造。
+   - 修复 `scripts/smoke-test.ps1` 对首次种子日期的硬编码：原脚本假设大厅固定有 6 条且 1001 必定可见，第 5 天已有 1 条种子活动自然结束。现从当前大厅实际可见活动动态取样搜索、分类和详情，不改种子数据与业务逻辑。
+
+7. Docker、Nginx 与环境分层
+   - 后端配置拆分为 `application.yml` 公共项、`application-dev.yml` 本地项、`application-prod.yml` 生产项；本地脚本显式以 `dev` profile 启动，容器以 `prod` profile 启动。
+   - 新增 `backend/Dockerfile`：Maven + JDK 17 多阶段构建，JRE 17 运行，非 root UID `10001`，内置健康检查。
+   - 新增 `frontend/Dockerfile`：Node 24 构建，Nginx 1.27 Alpine 托管；`frontend/nginx.conf` 提供 SPA 路由回退、`/api/` 反向代理、Gzip、静态资源长缓存、入口禁缓存和基础安全响应头。
+   - 新增 `docker-compose.yml`：MySQL 5.7.37、Spring Boot 后端、Nginx 前端；健康检查按依赖就绪后启动；MySQL 与后端不发布宿主机端口，仅 Nginx 发布 `${WEB_PORT:-80}:80`；数据持久化到 `mysql_data`。
+   - 新增 `.env.production.example` 和 `deploy/README.md`；数据库密码、JWT 密钥全部通过环境变量注入，Compose 对必填变量做启动校验，仓库不保存真实生产凭据。
+   - Docker 首次初始化发现并修复中文乱码：MySQL 5.7 官方镜像执行 `.sql` 时连接默认字符集不是 `utf8mb4`，导致种子用户姓名和中文活动在容器数据库中双重编码。已在 `database/init.sql` 开头加入 `SET NAMES utf8mb4`，销毁临时验证卷重新初始化后中文页面与接口恢复正确。
+
+### 测试结果
+
+| 检查项 | 实际执行结果 |
+| --- | --- |
+| 后端单元测试 `mvn test` | 通过。最终 7 个测试，0 失败，0 错误；新增“令牌签发后账号被禁用应拒绝”用例，凭证与二维码安全测试、仪表盘计算测试保持通过。 |
+| Day 5 质量专项 `scripts/day5-quality-test.ps1` | 通过。59 项断言全部通过，覆盖匿名 `401`、角色越权 `403`、学生报名列表数据归属、他人报名摘要不泄露、禁用账号原 JWT 与重新登录均 `401`、重复报名 `409`、9 项关键索引、8 项唯一/外键约束、五表 InnoDB、候补微秒字段和摘要定长字段。 |
+| Day 1 真实接口回归 `scripts/smoke-test.ps1` | 通过。首次运行因旧脚本写死已过期种子活动而失败；改为动态读取当前可见活动后，64 项断言全部通过。 |
+| Day 2 报名/候补回归 `scripts/registration-api-test.ps1` | 通过。77 项断言全部通过，包含 10 客户端并发抢最后名额与强制递补失败事务回滚。 |
+| Day 3 签到回归 `scripts/checkin-api-test.ps1` | 通过。50 项断言全部通过，包含伪造/过期/关闭/旧码/角色边界和 10 客户端并发重复签到。 |
+| Day 4 统计回归 `scripts/day4-api-test.ps1` | 通过。60 项断言全部通过，仪表盘总量、分类、热门排行、操作日志与数据库/规则一致。 |
+| 前端生产构建 `npm run build` | 通过。`vue-tsc -b` 与 Vite 构建成功，存在前述非阻断大包提示。 |
+| PowerShell 脚本语法检查 | 通过。使用 PowerShell AST 解析 `db.ps1`、`backend.ps1`、`day5-quality-test.ps1`，无语法错误；其余已运行脚本通过实际执行验证。 |
+| Compose 配置解析 `docker compose config --quiet` | 通过。提供 `.env.production.example` 时配置合法，必填变量缺失会由 Compose 拒绝。 |
+| Docker 实际构建与启动 | 通过。本机 Docker Engine `29.8.2`、Compose `v5.5.1`；因本机直连 Docker Hub 443 超时，先从可达的 `docker.m.daocloud.io` 拉取同名官方基础镜像并本机重标记，再执行原始 `docker compose up -d --build` 成功。前后端多阶段镜像均实际构建，MySQL 初始化成功，三服务均为 `healthy`。 |
+| Docker 生产入口验证 | 通过。`http://127.0.0.1/api/health` 经 Nginx 返回 `UP/UP` 与 MySQL 5.7.37；`/`、`/activities`、`/admin/dashboard` 返回 SPA 页面；`/healthz` 为 200；哈希静态资源命中 1 年缓存、Gzip 与安全响应头。后端以 UID `10001` 非 root 运行，`SPRING_PROFILES_ACTIVE=prod`，JVM 与 MySQL 均为 `Asia/Shanghai/+08:00`。 |
+| Docker 生产入口接口与浏览器回归 | 环境修复后通过。`smoke-test.ps1 -BaseUrl http://127.0.0.1` 经 Nginx 64 项全部通过；`E2E_BASE_URL=http://127.0.0.1 npm run test:e2e` 21 项全部通过。首次浏览器回归实际捕获容器数据库中文乱码并失败，修复 `SET NAMES utf8mb4` 并重建临时卷后，桌面/移动端、活动管理、控制台 0 错误均通过。 |
+| 测试数据与运行栈清理 | 通过。Docker 验证使用了进程内随机生成的一次性数据库密码与 JWT 密钥，验证后执行 `down -v` 移除临时容器、网络和数据卷；本地回归临时数据已清理，本地库恢复为 2 个种子用户、6 条种子活动、1 条本轮之前已有的已取消报名、0 个签到场次、0 条操作日志。 |
+
+### 部署方式
+
+生产部署以 [deploy/README.md](deploy/README.md) 为准，核心命令：
+
+```powershell
+Copy-Item .env.production.example .env.production
+# 修改 .env.production：设置随机的 MySQL root 密码、应用数据库密码、JWT 密钥和公开访问地址
+docker compose --env-file .env.production up -d --build
+```
+
+默认由 Nginx 在宿主机 `80` 端口提供页面和 `/api`，后端与 MySQL 仅在 Compose 内部网络。首次启动自动挂载执行 `database/init.sql`、`database/day3-checkin.sql`、`database/day5-quality.sql`。本地开发仍执行 `.\scripts\start-dev.ps1`，不需要 Docker 或生产环境文件。
+
+### 遗留问题与边界
+
+- 数据库仍包含公开课程演示账号 `admin`、`student`，前端登录页保留快捷演示入口。生产或公网部署前必须替换或移除演示账号与快捷入口；本次不增加账号管理功能。
+- 当前 Docker 验证在本机 Windows + Docker Desktop 的 Linux 容器中完成；未在独立 Linux 服务器、HTTPS 反向代理或 ARM 主机上实机验证。生产 HTTPS 终结需由外部网关或反向代理提供。
+- 本机直连 Docker Hub 超时属于网络环境限制；Compose 使用标准官方镜像名，部署主机必须能访问 Docker Hub 或配置可用的 registry mirror/预拉镜像。
+- 数据库为 MySQL 5.7.37，`CHECK` 约束不会执行；状态值、时间先后与容量边界由应用层保证，数据库唯一索引和外键作为并发与引用完整性兜底。
+- 权限和并发验证规模为 10 个独立客户端及定向数据库触发器故障注入，不是生产级压测；未覆盖上千并发、网络分区、MySQL 主从切换等场景。
+- 无状态 JWT 每次请求会读取数据库用户状态，因此禁用账号立即生效；系统尚无改密、管理员主动全量注销或 token 版本号机制，已签发令牌在用户重新启用后仍可能在原有效期内继续使用，直到过期。
+- 前端仍存在 Element Plus 全量引入导致的大包提示；功能与构建不受影响。
+- 本轮 Docker 浏览器回归覆盖 Day 1 主流程，Day 2 至 Day 4 的完整接口与并发测试在本机真实 MySQL 上通过，未把同一组浏览器脚本全部重复指向临时 Docker 栈。
+
+### 当前运行入口
+
+- 本地前端（仍运行）：<http://127.0.0.1:5173>
+- 本地后端健康检查：<http://127.0.0.1:8080/api/health>
+- 本地数据库：`127.0.0.1:3307/campus_events`
+- Docker 验证栈已停止并移除；按部署 README 配置 `.env.production` 后可重新启动。
+
 ## 第 6 天（最终交付，待执行）
 
 ### 任务状态
 
 - 本任务在 Day 1 至 Day 5 全部完成后执行。
-- 当前已完成 Day 1 至 Day 3；本条目是最终交付要求登记，不代表 Day 4 至 Day 6 功能或 PDF 已经完成。
+- Day 1 至 Day 5 已完成；本条目是最终交付要求登记，不代表 Day 6 的 PDF 已经生成。
 - 最终必须基于届时仓库中的真实代码、SQL、测试与部署文件生成，不得把计划功能、未实现接口或未执行测试写成现有成果。
 
 ### 交付物
@@ -617,3 +720,16 @@
 - 检查图示、代码片段、目录和章节编号完整。
 - 检查目录与正文页码对应正确。
 - 将生成结果、实际检查结果和 PDF 文件位置写入本日志。
+
+## 2026-12-31 至 2027-01-01：最终交付、生产验收与教师验收准备
+
+- 完成生产镜像构建与升级：backend `v1.0.1-20261231`、frontend `v1.0.0-20261231`，MySQL 保持 `5.7.37`；验证镜像平台、CLI 类、依赖和数据库连接。
+- 完成管理员创建 CLI 与安全生产脚本加固：交互式双次无回显输入、BCrypt cost 12、PreparedStatement、单事务写入、入口 `set +x`、重复用户名不覆盖。
+- 完成生产只读验收与本地完整自动化验收：Maven、前端构建、310 项本地 API 断言、94 项 Playwright E2E、7 项 Shell 安全回归。
+- 生产验收发现 HTTPS 尚未启用并标记为高严重度遗留项；其余已执行只读健康、默认账号禁用、CORS、安全头、端口隔离和静态资源检查通过。
+- 完成教师验收演示工具与说明：管理员前置检查、两个学生账号、三个演示活动、三条基线报名、严格清理校验和受控时间迁移。
+- 教师演示初始化及清理在独立 MySQL 5.7.37 通过 29/29 检查；两个学生密码仅在内存和 stdin 中使用，不写入仓库、文档或日志。
+- 完成生产一致性备份及无网络临时 MySQL 恢复演练；备份 gzip 与 SHA256 校验通过，恢复出 5 张表且核心表计数与生产一致。
+- 修复生产时间迁移保护逻辑后再次在独立数据库验证：成功路径提交，篡改 `queue_at` 与非 PUBLISHED 活动两条失败路径均完整回滚并返回非零退出码。
+- 在再次核对备份、脚本、活动、报名、候补和历史签到数据后，成功迁移两个教师验收演示活动时间；保留原始 `updated_at`，报名、候补顺序、历史签到 session 与其他业务数据均保持不变。
+- 最终仓库检查须继续排除 `.env`、`.env.production`、生产备份、私钥、Token 与真实密码；教师和管理员密码由操作者私下交付。

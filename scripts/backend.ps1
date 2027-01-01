@@ -86,7 +86,7 @@ switch ($Action) {
             (Get-Command java.exe -ErrorAction Stop).Source
         }
         Start-Process -FilePath $java `
-            -ArgumentList @('-jar', $jarPath) `
+            -ArgumentList @('-jar', $jarPath, '--spring.profiles.active=dev') `
             -WorkingDirectory $backendDir `
             -RedirectStandardOutput $outLog `
             -RedirectStandardError $errLog `

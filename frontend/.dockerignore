@@ -1,0 +1,9 @@
+node_modules
+dist
+.vite
+scripts
+*.log
+.env
+.env.*
+*.pem
+*.key

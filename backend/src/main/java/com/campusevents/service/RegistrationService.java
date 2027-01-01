@@ -56,7 +56,7 @@ public class RegistrationService {
     public RegistrationSummaryResponse register(Long activityId, UserPrincipal student) {
         requireStudent(student);
         Activity activity = lockActivity(activityId);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = registrationMapper.selectDatabaseNow();
         validateRegistrationOpen(activity, now);
 
         Registration existing = registrationMapper.selectByActivityAndUser(activityId, student.getId());
@@ -110,7 +110,7 @@ public class RegistrationService {
     public RegistrationSummaryResponse cancel(Long activityId, UserPrincipal student) {
         requireStudent(student);
         Activity activity = lockActivity(activityId);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = registrationMapper.selectDatabaseNow();
         validateCancellationOpen(activity, now);
 
         Registration existing = registrationMapper.selectByActivityAndUser(activityId, student.getId());

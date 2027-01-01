@@ -4,6 +4,9 @@ import com.campusevents.entity.AppUser;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.security.SecureRandom;
+import java.util.Base64;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,7 +27,7 @@ class SecurityPrimitivesTest {
     @Test
     void jwtRoundTripPreservesIdentityAndRejectsTampering() {
         JwtService jwtService = new JwtService(
-                "CampusEventsTestJwtSecretKeyMustContainAtLeastThirtyTwoBytes",
+                randomSecret(),
                 30
         );
         AppUser user = new AppUser();
@@ -41,5 +44,31 @@ class SecurityPrimitivesTest {
         assertTrue(jwtService.isTokenValid(token, principal));
         assertFalse(jwtService.isTokenValid(token + "tampered", principal));
         assertEquals(1800, jwtService.getExpirationSeconds());
+    }
+
+    @Test
+    void jwtRejectsUserDisabledAfterTokenIssuance() {
+        JwtService jwtService = new JwtService(
+                randomSecret(),
+                30
+        );
+        AppUser enabledUser = new AppUser();
+        enabledUser.setId(2L);
+        enabledUser.setUsername("student");
+        enabledUser.setPasswordHash(STUDENT_HASH);
+        enabledUser.setRealName("林同学");
+        enabledUser.setRole("STUDENT");
+        enabledUser.setEnabled(true);
+
+        String token = jwtService.generateToken(new UserPrincipal(enabledUser));
+        enabledUser.setEnabled(false);
+
+        assertFalse(jwtService.isTokenValid(token, new UserPrincipal(enabledUser)));
+    }
+
+    private static String randomSecret() {
+        byte[] bytes = new byte[48];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getEncoder().encodeToString(bytes);
     }
 }

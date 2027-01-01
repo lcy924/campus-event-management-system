@@ -28,6 +28,16 @@ ib_logfile*
 .env
 .env.*
 !.env.example
+!.env.production.example
+*.pem
+*.key
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+deploy/backups/
+deploy/certbot/
+*.sql.gz
 backend/src/main/resources/application-local.yml
 backend/src/main/resources/application-*.local.yml
 

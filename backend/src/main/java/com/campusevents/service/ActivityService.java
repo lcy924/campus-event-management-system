@@ -49,9 +49,10 @@ public class ActivityService {
             String keyword,
             String category
     ) {
+        LocalDateTime now = activityMapper.selectDatabaseNow();
         LambdaQueryWrapper<Activity> query = Wrappers.<Activity>lambdaQuery()
                 .eq(Activity::getStatus, STATUS_PUBLISHED)
-                .gt(Activity::getEndTime, LocalDateTime.now());
+                .gt(Activity::getEndTime, now);
         applyKeyword(query, keyword);
         if (StringUtils.hasText(category)) {
             query.eq(Activity::getCategory, category.trim());
@@ -153,7 +154,7 @@ public class ActivityService {
             throw BusinessException.conflict("只有草稿状态的活动可以发布");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = activityMapper.selectDatabaseNow();
         if (!existing.getRegistrationDeadline().isAfter(now)) {
             throw BusinessException.conflict("报名截止时间已过，无法发布该活动");
         }
@@ -192,7 +193,7 @@ public class ActivityService {
             throw BusinessException.conflict("当前活动状态不允许取消");
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = activityMapper.selectDatabaseNow();
         LambdaUpdateWrapper<Activity> update = Wrappers.<Activity>lambdaUpdate()
                 .eq(Activity::getId, id)
                 .in(Activity::getStatus, STATUS_DRAFT, STATUS_PUBLISHED)

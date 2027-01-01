@@ -112,23 +112,25 @@ Assert-Status $invalidToken 401 'Tampered JWT is rejected'
 $hall = Invoke-Api GET '/api/activities?page=1&size=3' $null $studentToken
 Assert-Status $hall 200 'Student can read the published activity hall'
 Assert-Equal $hall.Json.data.size 3 'Hall pagination honors page size'
-Assert-True ($hall.Json.data.total -ge 6) 'Hall pagination reports database total'
+Assert-True ($hall.Json.data.total -ge 1) 'Hall pagination reports currently visible activities'
 Assert-True (@($hall.Json.data.records | Where-Object { $_.status -ne 'PUBLISHED' }).Count -eq 0) 'Hall exposes published activities only'
 
-$keywordEncoded = [uri]::EscapeDataString('人工智能')
+$visibleSample = $hall.Json.data.records[0]
+$keywordEncoded = [uri]::EscapeDataString([string]$visibleSample.title)
 $keywordSearch = Invoke-Api GET "/api/activities?keyword=$keywordEncoded&page=1&size=12" $null $studentToken
 Assert-Status $keywordSearch 200 'Hall supports keyword search'
-Assert-True ($keywordSearch.Json.data.total -ge 1) 'Keyword search finds the seeded event'
-Assert-True ($keywordSearch.Json.data.records[0].title -match '人工智能') 'Keyword search result matches title'
+Assert-True ($keywordSearch.Json.data.total -ge 1) 'Keyword search finds the currently visible activity'
+Assert-True (@($keywordSearch.Json.data.records | Where-Object { $_.id -eq $visibleSample.id }).Count -eq 1) 'Keyword search returns the matching activity'
 
-$categoryEncoded = [uri]::EscapeDataString('体育运动')
+$categoryEncoded = [uri]::EscapeDataString([string]$visibleSample.category)
 $categorySearch = Invoke-Api GET "/api/activities?category=$categoryEncoded&page=1&size=12" $null $studentToken
 Assert-Status $categorySearch 200 'Hall supports category filtering'
-Assert-True (@($categorySearch.Json.data.records | Where-Object { $_.category -ne '体育运动' }).Count -eq 0) 'Category filter returns one category'
+Assert-True ($categorySearch.Json.data.total -ge 1) 'Category filter finds the sampled activity category'
+Assert-True (@($categorySearch.Json.data.records | Where-Object { $_.category -ne $visibleSample.category }).Count -eq 0) 'Category filter returns one category'
 
-$seedDetail = Invoke-Api GET '/api/activities/1001' $null $studentToken
-Assert-Status $seedDetail 200 'Published activity detail is available'
-Assert-Equal $seedDetail.Json.data.id 1001 'Detail reads the requested database row'
+$visibleDetail = Invoke-Api GET "/api/activities/$($visibleSample.id)" $null $studentToken
+Assert-Status $visibleDetail 200 'Published activity detail is available'
+Assert-Equal $visibleDetail.Json.data.id $visibleSample.id 'Detail reads the requested database row'
 
 $studentCreate = Invoke-Api POST '/api/admin/activities' @{
     title = '学生不应创建'

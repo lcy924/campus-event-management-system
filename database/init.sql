@@ -2,6 +2,8 @@
 -- Compatible with MySQL 8.0+ and the MySQL 5.7 instance available on this machine.
 -- The runtime database account is provisioned by scripts/db.ps1 from local .env.
 
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS campus_events
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
@@ -63,6 +65,7 @@ CREATE TABLE IF NOT EXISTS registration (
   KEY idx_registration_waitlist (activity_id, status, queue_at, id),
   KEY idx_registration_checkin (activity_id, status, checked_in_at, id),
   KEY idx_registration_user (user_id, status, updated_at, id),
+  KEY idx_registration_user_updated (user_id, updated_at, id),
   CONSTRAINT fk_registration_activity
     FOREIGN KEY (activity_id) REFERENCES activity (id),
   CONSTRAINT fk_registration_user
@@ -99,6 +102,8 @@ CREATE TABLE IF NOT EXISTS operation_log (
   PRIMARY KEY (id),
   KEY idx_operation_log_user (user_id),
   KEY idx_operation_log_target (target_type, target_id),
+  KEY idx_operation_log_created (created_at, id),
+  KEY idx_operation_log_action_created (action, created_at, id),
   CONSTRAINT fk_operation_log_user
     FOREIGN KEY (user_id) REFERENCES app_user (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
